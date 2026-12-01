@@ -16,9 +16,11 @@ type ScorecardScorer struct {
 }
 
 type ScorecardSummary struct {
-	Shooter string            `json:"shooter"`
-	Lane    int               `json:"lane"`
-	Scorers []ScorecardScorer `json:"scorers"`
+	Shooter     string            `json:"shooter"`
+	Lane        int               `json:"lane"`
+	ImageWidth  int               `json:"image_width"`
+	ImageHeight int               `json:"image_height"`
+	Scorers     []ScorecardScorer `json:"scorers"`
 }
 
 func (s *Service) loadScorecard(ctx context.Context, matchID int64, lane int) (report.ScorecardData, error) {
@@ -53,7 +55,14 @@ func (s *Service) ScorecardSummary(ctx context.Context, matchID int64, lane int)
 		return ScorecardSummary{}, err
 	}
 	shooter := card.Entry.Shooter
-	summary := ScorecardSummary{Shooter: shooter.FirstName + " " + shooter.LastName, Lane: lane, Scorers: []ScorecardScorer{}}
+	w, h := report.ScorecardDimensions()
+	summary := ScorecardSummary{
+		Shooter:     shooter.FirstName + " " + shooter.LastName,
+		Lane:        lane,
+		ImageWidth:  w,
+		ImageHeight: h,
+		Scorers:     []ScorecardScorer{},
+	}
 	names := map[int]string{}
 	for _, seg := range card.Course.Segments {
 		names[seg.Number] = seg.Name

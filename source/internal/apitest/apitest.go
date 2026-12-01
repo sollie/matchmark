@@ -279,3 +279,19 @@ func (e *Env) RunShooterSyncBatch() {
 	e.t.Helper()
 	e.svc.SyncDueShooters(context.Background())
 }
+
+func (e *Env) ClearClubLogoDimensions() {
+	e.t.Helper()
+	if err := e.repo.SetClubLogoDimensions(context.Background(), 0, 0); err != nil {
+		e.t.Fatalf("clear club logo dimensions: %v", err)
+	}
+}
+
+func (e *Env) ClubLogoDimensions() (int, int) {
+	e.t.Helper()
+	c, err := e.repo.GetClub(context.Background())
+	if err != nil {
+		e.t.Fatalf("get club: %v", err)
+	}
+	return c.LogoWidth, c.LogoHeight
+}
