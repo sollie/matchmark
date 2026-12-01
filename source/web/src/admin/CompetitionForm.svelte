@@ -7,6 +7,7 @@
   import { admin } from "../lib/session.svelte";
   import { dateError, dateRangeError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import Button from "../lib/ui/Button.svelte";
+  import DatePicker from "../lib/ui/DatePicker.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
   import Input from "../lib/ui/Input.svelte";
@@ -121,17 +122,17 @@
         aria-invalid={nameError ? true : undefined}
       />
     </Field>
-    <Field label="Start date" error={startError}>
-      <Input
-        type="date"
+    <Field label="Start date" error={startError} group>
+      <DatePicker
+        label="Start date"
         name="start_date"
         bind:value={startDate}
         aria-invalid={startError ? true : undefined}
       />
     </Field>
-    <Field label="End date" error={endError}>
-      <Input
-        type="date"
+    <Field label="End date" error={endError} group>
+      <DatePicker
+        label="End date"
         name="end_date"
         bind:value={endDate}
         aria-invalid={endError ? true : undefined}

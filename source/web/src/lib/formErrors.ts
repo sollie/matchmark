@@ -21,5 +21,9 @@ export function dateRangeError(start: string, end: string): string {
 
 export function focusFirstInvalid(form: HTMLFormElement | null): void {
   const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"], :invalid');
-  invalid?.focus();
+  if (!invalid) return;
+  const target = invalid.matches("[data-date-field-input]")
+    ? invalid.querySelector<HTMLElement>('[role="spinbutton"][tabindex="0"]')
+    : invalid;
+  target?.focus();
 }

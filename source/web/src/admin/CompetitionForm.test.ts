@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import CompetitionForm from "./CompetitionForm.svelte";
 import { stubFetch } from "../test/fetch";
+import { dateGroup, dateSegment, setDate } from "../test/datePicker";
 
 function setup() {
   const calls = stubFetch((call) => {
@@ -39,24 +40,21 @@ describe("CompetitionForm", () => {
     expect(nameInput.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("uses native date inputs and rejects an end date before the start date", async () => {
+  it("uses ISO date pickers and rejects an end date before the start date", async () => {
     const { calls, user } = setup();
-    const startInput = screen.getByLabelText("Start date") as HTMLInputElement;
-    const endInput = screen.getByLabelText("End date") as HTMLInputElement;
-    expect(startInput.type).toBe("date");
-    expect(endInput.type).toBe("date");
-    expect(startInput.name).toBe("start_date");
-    expect(endInput.name).toBe("end_date");
+    const startGroup = dateGroup("Start date");
+    const endGroup = dateGroup("End date");
+    expect(startGroup.getAttribute("data-date-field-input")).toBe("");
+    expect(endGroup.getAttribute("data-date-field-input")).toBe("");
     await user.type(screen.getByLabelText("Competition name"), "Spring");
-    await user.clear(startInput);
-    await user.type(startInput, "2026-03-02");
-    await user.clear(endInput);
-    await user.type(endInput, "2026-03-01");
+    await setDate(user, "Start date", "2026-03-02");
+    await setDate(user, "End date", "2026-03-01");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "End date must not be before the start date.",
-    );
-    expect(document.activeElement).toBe(endInput);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("End date must not be before the start date.");
+    expect(endGroup.getAttribute("aria-invalid")).toBe("true");
+    expect(endGroup.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(document.activeElement).toBe(dateSegment(endGroup, "year"));
     expect(writes(calls)).toHaveLength(0);
   });
 

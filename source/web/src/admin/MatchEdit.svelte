@@ -6,6 +6,7 @@
   import { dateError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import type { components } from "../lib/api/schema";
   import Button from "../lib/ui/Button.svelte";
+  import DatePicker from "../lib/ui/DatePicker.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
   import Input from "../lib/ui/Input.svelte";
@@ -91,9 +92,9 @@
         aria-invalid={nameError ? true : undefined}
       />
     </Field>
-    <Field label="Date" error={dateIssue}>
-      <Input
-        type="date"
+    <Field label="Date" error={dateIssue} group>
+      <DatePicker
+        label="Date"
         name="date"
         bind:value={date}
         disabled={!draft}

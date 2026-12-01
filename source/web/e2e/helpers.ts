@@ -382,6 +382,33 @@ export async function choose(
   await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
 }
 
+export function dateField(scope: Page | Locator, name: string | RegExp): Locator {
+  return scope.getByRole("group", { name, exact: typeof name === "string" });
+}
+
+export async function fillDate(
+  page: Page,
+  name: string | RegExp,
+  iso: string,
+  scope: Page | Locator = page,
+) {
+  const group = dateField(scope, name);
+  if (!iso) {
+    for (const part of ["year", "month", "day"] as const) {
+      await group.locator(`[data-segment="${part}"]`).click();
+      await page.keyboard.press("Backspace");
+    }
+    return;
+  }
+  const [year, month, day] = iso.split("-");
+  await group.locator('[data-segment="year"]').click();
+  await page.keyboard.type(year);
+  await group.locator('[data-segment="month"]').click();
+  await page.keyboard.type(month);
+  await group.locator('[data-segment="day"]').click();
+  await page.keyboard.type(day);
+}
+
 export function confirmDialog(page: Page) {
   return page.getByRole("dialog");
 }

@@ -11,6 +11,7 @@
   import Badge from "../lib/ui/Badge.svelte";
   import Button, { buttonVariants } from "../lib/ui/Button.svelte";
   import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
+  import DatePicker from "../lib/ui/DatePicker.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -174,9 +175,9 @@
           aria-invalid={nameError ? true : undefined}
         />
       </Field>
-      <Field label="Date" error={dateIssue}>
-        <Input
-          type="date"
+      <Field label="Date" error={dateIssue} group>
+        <DatePicker
+          label="Date"
           name="date"
           bind:value={date}
           aria-invalid={dateIssue ? true : undefined}
@@ -213,17 +214,17 @@
             aria-invalid={compNameError ? true : undefined}
           />
         </Field>
-        <Field label="Start date" error={compStartError}>
-          <Input
-            type="date"
+        <Field label="Start date" error={compStartError} group>
+          <DatePicker
+            label="Start date"
             name="competition_start_date"
             bind:value={compStart}
             aria-invalid={compStartError ? true : undefined}
           />
         </Field>
-        <Field label="End date" error={compEndError}>
-          <Input
-            type="date"
+        <Field label="End date" error={compEndError} group>
+          <DatePicker
+            label="End date"
             name="competition_end_date"
             bind:value={compEnd}
             aria-invalid={compEndError ? true : undefined}

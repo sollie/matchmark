@@ -1,6 +1,8 @@
 import {
   createMatch,
+  dateField,
   expect,
+  fillDate,
   openAccountLink,
   openAccountMenu,
   row,
@@ -35,10 +37,10 @@ test.describe("audit log", () => {
 
     await page.getByLabel("Action").fill("");
     await page.getByLabel("User").fill("");
-    await page.getByLabel("From").fill("2999-01-01");
+    await fillDate(page, "From", "2999-01-01");
     await page.getByRole("button", { name: "Filter" }).click();
     await expect(page.getByText("No entries match.")).toBeVisible();
-    await page.getByLabel("From").fill("");
+    await fillDate(page, "From", "");
     await page.getByRole("button", { name: "Filter" }).click();
     await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
     await expect(page.getByText(/^Page 1 of \d+/)).toBeVisible();
@@ -78,8 +80,8 @@ test.describe("audit log", () => {
 
     await page.getByLabel("User").fill("e2e-admin");
     await page.getByLabel("Action").fill("match.create");
-    await page.getByLabel("From").fill("2020-01-01");
-    await page.getByLabel("To").fill("2099-12-31");
+    await fillDate(page, "From", "2020-01-01");
+    await fillDate(page, "To", "2099-12-31");
     await page.getByRole("button", { name: "Filter" }).click();
 
     await expect(page).toHaveURL(/user=e2e-admin/);
@@ -96,8 +98,8 @@ test.describe("audit log", () => {
     await expect(page).toHaveURL(/page=2/);
     await expect(page.getByLabel("User")).toHaveValue("e2e-admin");
     await expect(page.getByLabel("Action")).toHaveValue("match.create");
-    await expect(page.getByLabel("From")).toHaveValue("2020-01-01");
-    await expect(page.getByLabel("To")).toHaveValue("2099-12-31");
+    await expect(dateField(page, "From")).toHaveText("2020-01-01");
+    await expect(dateField(page, "To")).toHaveText("2099-12-31");
     await expect(page.getByText(/^Page 2 of \d+/)).toBeVisible();
 
     await page.goBack();

@@ -10,6 +10,7 @@ Tailwind v4, Bits UI primitives, svelte-sonner, NumberFlow, `@lucide/svelte` ico
 | --- | --- |
 | Button | `ui/Button.svelte` (`variant`: primary, secondary, danger, ghost; `size`: sm, md, lg, icon) |
 | Text input, labelled field | `ui/Input.svelte`, `ui/Field.svelte` |
+| Date picker | `ui/DatePicker.svelte` (Bits UI DatePicker; ISO `YYYY-MM-DD` via `locale="en-SE"`, Monday-first English calendar; wrap in `<Field ... group>` so `<label>` does not hijack segment clicks) |
 | Select | `ui/Select.svelte` (Bits UI Select; `label` is the accessible name; use for short, fixed option lists that benefit from a styled popup) |
 | Native select | `ui/NativeSelect.svelte` (wraps `<select>`; prefer it over `Select` for long or dynamic lists, numeric `bind:value`, and where the platform picker is better, e.g. the Spectator match picker) |
 | Modal dialog | `ui/Dialog.svelte` |

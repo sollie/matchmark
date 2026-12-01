@@ -3,6 +3,7 @@
   import { failure } from "../lib/api/util";
   import { parsePositiveIntParam, router, updateQuery } from "../lib/router.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import DatePicker from "../lib/ui/DatePicker.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
   import Input from "../lib/ui/Input.svelte";
@@ -112,7 +113,7 @@
   {#if error}<ErrorState title={error} />{/if}
 
   <form
-    class="grid gap-4 rounded-xl border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_10rem_auto] lg:items-end"
+    class="grid gap-4 rounded-xl border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-[1fr_1fr_11rem_11rem_auto] lg:items-end"
     onsubmit={search}
     aria-label="Audit log filter"
   >
@@ -137,8 +138,8 @@
         spellcheck={false}
       />
     </Field>
-    <Field label="From"><Input type="date" name="from" bind:value={from} /></Field>
-    <Field label="To"><Input type="date" name="to" bind:value={to} /></Field>
+    <Field label="From" group><DatePicker label="From" name="from" bind:value={from} /></Field>
+    <Field label="To" group><DatePicker label="To" name="to" bind:value={to} /></Field>
     <Button type="submit" busy={loading}>Filter</Button>
   </form>
   <p class="m-0 text-sm text-muted">

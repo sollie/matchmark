@@ -5,6 +5,7 @@ import MatchEdit from "./MatchEdit.svelte";
 import { stubFetch, type Call } from "../test/fetch";
 import { loadRulebook } from "../lib/rulebook.svelte";
 import { choose } from "../test/select";
+import { calendarTrigger, dateGroup, dateSegment, setDate } from "../test/datePicker";
 
 const course = (key: string, label: string) => ({
   key,
@@ -67,8 +68,7 @@ describe("MatchEdit", () => {
     }));
     await user.clear(screen.getByLabelText("Name"));
     await user.type(screen.getByLabelText("Name"), "Autumn");
-    await user.clear(screen.getByLabelText("Date"));
-    await user.type(screen.getByLabelText("Date"), "2026-10-19");
+    await setDate(user, "Date", "2026-10-19");
     await choose(user, "Course of fire", "60 shots");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saves(calls)).toHaveLength(1);
@@ -95,7 +95,9 @@ describe("MatchEdit", () => {
 
   it("leaves only the name editable once the match has started", async () => {
     const { calls, user } = setup(false, () => ({ body: { ...match, name: "Renamed" } }), false);
-    expect((screen.getByLabelText("Date") as HTMLInputElement).disabled).toBe(true);
+    const group = dateGroup("Date");
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+    expect(calendarTrigger(group).disabled).toBe(true);
     expect(
       (screen.getByRole("combobox", { name: "Course of fire" }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -155,17 +157,18 @@ describe("MatchEdit", () => {
     expect(saves(calls)[0].body).toMatchObject({ classified: false });
   });
 
-  it("uses a native date input, blocks an empty date, and focuses it", async () => {
+  it("uses an ISO date picker, blocks an empty date, and focuses it", async () => {
     const { calls, user } = setup();
-    const dateInput = screen.getByLabelText("Date") as HTMLInputElement;
-    expect(dateInput.type).toBe("date");
-    expect(dateInput.name).toBe("date");
-    await user.clear(dateInput);
+    const group = dateGroup("Date");
+    expect(group.getAttribute("data-date-field-input")).toBe("");
+    await setDate(user, "Date", "");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saves(calls)).toHaveLength(0);
-    expect(screen.getByRole("alert").textContent).toBe("Enter a date as YYYY-MM-DD.");
-    expect(dateInput.getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(dateInput);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Enter a date as YYYY-MM-DD.");
+    expect(group.getAttribute("aria-invalid")).toBe("true");
+    expect(group.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(document.activeElement).toBe(dateSegment(group, "year"));
   });
 
   it("shows a busy state and prevents duplicate submits while saving", async () => {
