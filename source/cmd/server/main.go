@@ -92,7 +92,7 @@ func run(logger *slog.Logger) error {
 		handler.WithBackupDir(filepath.Dir(cfg.DBPath)),
 		handler.WithWA1500(service.NewWA1500Lookup(register)),
 	)
-	root := trustedProxyRealIP(cfg.TrustedProxy)(requestLogger(logger)(compression(!cfg.DisableCompression)(spaHandler(web.Dist(), api))))
+	root := trustedProxyRealIP(cfg.TrustedProxy)(requestLogger(logger)(securityHeaders(compression(!cfg.DisableCompression)(spaHandler(web.Dist(), api)))))
 	baseCtx, cancelRequests := context.WithCancel(context.Background())
 	defer cancelRequests()
 	srv := &http.Server{
