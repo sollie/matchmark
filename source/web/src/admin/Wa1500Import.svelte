@@ -47,11 +47,23 @@
   let busy = $state(false);
   let archivedMatch = $state<{ hit: Hit; shooter: Shooter; extra: ImportExtra } | null>(null);
   let importedWaids = $state<Record<string, "created" | "updated">>({});
+  let confirmingBulk = $state(false);
+  let bulkProgress = $state<{ done: number; total: number } | null>(null);
+  let bulkSummary = $state("");
 
   let wa1500TabEl = $state<HTMLButtonElement | null>(null);
   let manualTabEl = $state<HTMLButtonElement | null>(null);
 
   const hitName = (h: Hit) => `${h.first_name} ${h.last_name}`;
+  const importBody = (h: Hit) => ({
+    waid: h.waid,
+    first_name: h.first_name,
+    last_name: h.last_name,
+    country: h.country,
+    club: h.club,
+  });
+  const pendingHits = $derived(hits.filter((h) => !importedWaids[h.waid]));
+  const pendingHasExisting = $derived(pendingHits.some((h) => h.exists));
 
   const dialogTitle = $derived(
     pending
@@ -74,6 +86,8 @@
   function switchMode(next: Mode) {
     mode = next;
     error = "";
+    confirmingBulk = false;
+    bulkSummary = "";
   }
 
   async function onTabKeydown(e: KeyboardEvent) {
@@ -103,6 +117,8 @@
     const q = text.trim();
     if (!q) return;
     error = "";
+    confirmingBulk = false;
+    bulkSummary = "";
     searching = true;
     const result = await api.GET("/api/wa1500/search", { params: { query: { q } } });
     searching = false;
@@ -137,7 +153,9 @@
     error = "";
     archivedMatch = null;
     busy = true;
-    const result = await api.POST("/api/shooters/import", { body: { ...hit, ...extra } });
+    const result = await api.POST("/api/shooters/import", {
+      body: { ...importBody(hit), ...extra },
+    });
     busy = false;
     if (result.response.status === 409 && result.error && "candidates" in result.error) {
       pending = { hit, candidates: result.error.candidates };
@@ -155,6 +173,34 @@
     }
     pending = null;
     await finish(result.data.id, { waid: hit.waid, action: result.data.action });
+  }
+
+  async function runImportAll() {
+    const batch = [...pendingHits];
+    if (batch.length === 0) return;
+    confirmingBulk = false;
+    error = "";
+    bulkSummary = "";
+    busy = true;
+    bulkProgress = { done: 0, total: batch.length };
+    let importedCount = 0;
+    let skippedCount = 0;
+    for (const h of batch) {
+      const result = await api.POST("/api/shooters/import", { body: importBody(h) });
+      if (result.data) {
+        await finish(result.data.id, { waid: h.waid, action: result.data.action });
+        importedCount++;
+      } else {
+        skippedCount++;
+      }
+      bulkProgress = { done: importedCount + skippedCount, total: batch.length };
+    }
+    busy = false;
+    bulkProgress = null;
+    bulkSummary =
+      skippedCount > 0
+        ? `Imported ${importedCount} of ${batch.length}. ${skippedCount} ${skippedCount === 1 ? "needs" : "need"} individual review.`
+        : `Imported ${importedCount} ${importedCount === 1 ? "shooter" : "shooters"}.`;
   }
 
   async function unarchiveAndImport() {
@@ -310,6 +356,7 @@
               {#each hits as h (h.waid)}
                 {@const importedAction = importedWaids[h.waid]}
                 {@const meta = [h.waid, h.club, h.country].filter(Boolean).join(" · ")}
+                {@const actionLabel = h.exists ? "Re-import" : "Import"}
                 <li
                   class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
                 >
@@ -326,12 +373,13 @@
                   {:else}
                     <Button
                       size="sm"
+                      variant={h.exists ? "secondary" : "primary"}
                       class="shrink-0"
                       disabled={busy}
-                      aria-label={`Import ${hitName(h)}`}
+                      aria-label={`${actionLabel} ${hitName(h)}`}
                       onclick={() => runImport(h)}
                     >
-                      Import
+                      {actionLabel}
                     </Button>
                   {/if}
                 </li>
@@ -339,9 +387,42 @@
             </ul>
           {/if}
 
+          {#if multi && confirmingBulk}
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-alt px-3 py-2 text-sm"
+            >
+              <span>
+                Import all {pendingHits.length} shooters?{pendingHasExisting
+                  ? " Existing WAIDs will be updated."
+                  : ""}
+              </span>
+              <div class="flex gap-2">
+                <Button size="sm" onclick={runImportAll}>Confirm import</Button>
+                <Button size="sm" variant="secondary" onclick={() => (confirmingBulk = false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          {/if}
+
+          {#if bulkProgress}
+            <p class="m-0 text-sm text-muted" role="status">
+              Importing {bulkProgress.done} of {bulkProgress.total}…
+            </p>
+          {:else if bulkSummary}
+            <p class="m-0 text-sm text-muted" role="status">{bulkSummary}</p>
+          {/if}
+
           {#if multi && onclose}
-            <div class="flex justify-end border-t border-border pt-3">
-              <Button variant="secondary" onclick={onclose}>Done</Button>
+            <div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+              {#if pendingHits.length > 1 && !confirmingBulk}
+                <Button variant="secondary" disabled={busy} onclick={() => (confirmingBulk = true)}>
+                  Import all ({pendingHits.length})
+                </Button>
+              {:else}
+                <span></span>
+              {/if}
+              <Button variant="secondary" disabled={busy} onclick={onclose}>Done</Button>
             </div>
           {/if}
         </div>

@@ -29,11 +29,24 @@ func TestWA1500Search(t *testing.T) {
 
 	status, out := env.Do("GET", "/api/wa1500/search?q=anderson", nil)
 	results, _ := out["results"].([]any)
-	if status != http.StatusOK || len(results) != 1 || results[0].(map[string]any)["waid"] != "3289" {
+	if status != http.StatusOK || len(results) != 1 || results[0].(map[string]any)["waid"] != "3289" || results[0].(map[string]any)["exists"] != false {
 		t.Fatalf("got %d %v", status, out)
 	}
-	if status, _ = env.Do("GET", "/api/wa1500/search?q=Anderson", nil); status != http.StatusOK || fake.calls != 1 {
+	if status, _ = env.Do("POST", "/api/shooters", map[string]any{
+		"first_name": "Mike",
+		"last_name":  "ANDERSON",
+		"country":    "Canada",
+		"club":       "CCSC",
+		"waid":       "3289",
+	}); status != http.StatusCreated {
+		t.Fatalf("create shooter status %d", status)
+	}
+	if status, out = env.Do("GET", "/api/wa1500/search?q=Anderson", nil); status != http.StatusOK || fake.calls != 1 {
 		t.Fatalf("status %d calls %d", status, fake.calls)
+	}
+	results, _ = out["results"].([]any)
+	if len(results) != 1 || results[0].(map[string]any)["exists"] != true {
+		t.Fatalf("expected exists=true for cached hit, got %v", out)
 	}
 	if status, _ = env.Do("GET", "/api/wa1500/search?q=", nil); status != http.StatusUnprocessableEntity {
 		t.Fatalf("empty query status %d", status)

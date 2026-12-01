@@ -373,6 +373,32 @@ func (r *Repository) FindShooterByWAID(ctx context.Context, waid string) (Shoote
 	return s, mapErr(err)
 }
 
+func (r *Repository) ExistingWAIDs(ctx context.Context, waids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(waids))
+	if len(waids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(waids))
+	args := make([]any, len(waids))
+	for i, w := range waids {
+		placeholders[i] = "?"
+		args[i] = w
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT waid FROM shooters WHERE waid IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var w string
+		if err := rows.Scan(&w); err != nil {
+			return nil, err
+		}
+		out[w] = true
+	}
+	return out, rows.Err()
+}
+
 func (r *Repository) FindShootersByName(ctx context.Context, firstName, lastName string) ([]Shooter, error) {
 	return r.queryShooters(ctx, func(s Shooter) bool {
 		return strings.EqualFold(s.FirstName, firstName) && strings.EqualFold(s.LastName, lastName)

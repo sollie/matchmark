@@ -3156,6 +3156,8 @@ components:
           type: string
         club:
           type: string
+        exists:
+          type: boolean
     Rulebook:
       type: object
       required: [courses, rings]

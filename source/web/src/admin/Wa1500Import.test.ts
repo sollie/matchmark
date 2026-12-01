@@ -231,4 +231,57 @@ describe("Wa1500Import", () => {
     ]);
     expect(calls.filter((c) => c.path === "/api/shooters/import")).toHaveLength(2);
   });
+
+  it("labels an existing WAID hit as Re-import", async () => {
+    const { user } = setup((c) => {
+      if (c.path === "/api/wa1500/search") return { body: { results: [{ ...hit, exists: true }] } };
+      return { status: 200, body: { id: 5, action: "updated" } };
+    });
+    await search(user);
+    const btn = await screen.findByRole("button", { name: "Re-import Mike Anderson" });
+    expect(btn.textContent?.trim()).toBe("Re-import");
+  });
+
+  it("imports all remaining hits after confirmation in multi mode and skips conflicts for review", async () => {
+    const second = {
+      waid: "4001",
+      first_name: "Ada",
+      last_name: "Lovelace",
+      country: "GBR",
+      club: "London",
+      exists: true,
+    };
+    const third = {
+      waid: "4002",
+      first_name: "Grace",
+      last_name: "Hopper",
+      country: "USA",
+      club: "Navy",
+    };
+    const { user, onsaved, calls } = setup(
+      (c) => {
+        if (c.path === "/api/wa1500/search") return { body: { results: [hit, second, third] } };
+        if (c.path === "/api/shooters/import") {
+          const body = c.body as { waid: string };
+          if (body.waid === "W100") return { status: 201, body: { id: 5, action: "created" } };
+          if (body.waid === "4001") return { status: 200, body: { id: 6, action: "updated" } };
+          return { status: 409, body: { error: "name_conflict", candidates: [other] } };
+        }
+        return { body: { ...saved, id: c.path.endsWith("/6") ? 6 : 5 } };
+      },
+      { multi: true },
+    );
+    await search(user, "club");
+    await user.click(await screen.findByRole("button", { name: "Import all (3)" }));
+    expect(screen.getByText("Import all 3 shooters? Existing WAIDs will be updated.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Confirm import" }));
+    await waitFor(() =>
+      expect(screen.getByText("Imported 2 of 3. 1 needs individual review.")).toBeTruthy(),
+    );
+    expect(onsaved).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Imported")).toBeTruthy();
+    expect(screen.getByText("Updated")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import Grace Hopper" })).toBeTruthy();
+    expect(calls.filter((c) => c.path === "/api/shooters/import")).toHaveLength(3);
+  });
 });
