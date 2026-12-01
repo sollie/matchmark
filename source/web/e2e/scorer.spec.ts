@@ -47,6 +47,67 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByText("This device is paired to lane 1.")).toBeVisible();
   });
 
+  test("the admin can copy the pairing link and sees feedback on success and clipboard failure", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (err) => errors.push(err));
+
+    const { match } = await seedActive(admin, [1, 2]);
+    await openMatch(page, match.id);
+
+    const pairing = section(page, "Scorer pairing");
+    await page.getByLabel("Pairing lane").selectOption({ label: "Lane 1" });
+    await pairing.getByRole("button", { name: "Create pairing link" }).click();
+    const link = await pairing.getByLabel("Pairing link").inputValue();
+    expect(link).toContain("/score#token=");
+
+    await page.evaluate(() => {
+      let mode: "ok" | "fail" = "ok";
+      const written: string[] = [];
+      Object.defineProperty(window, "__clipboardTest", {
+        value: {
+          written,
+          setMode(next: "ok" | "fail") {
+            mode = next;
+          },
+        },
+        configurable: true,
+      });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText(text: string) {
+            if (mode === "fail") return Promise.reject(new Error("denied"));
+            written.push(text);
+            return Promise.resolve();
+          },
+        },
+        configurable: true,
+      });
+    });
+
+    const copyButton = pairing.getByRole("button", { name: "Copy link" });
+    await copyButton.click();
+    await expect(pairing.getByRole("status")).toHaveText("Pairing link copied.");
+    const copied = await page.evaluate(
+      () =>
+        (window as unknown as { __clipboardTest: { written: string[] } }).__clipboardTest.written,
+    );
+    expect(copied).toEqual([link]);
+
+    await page.evaluate(() => {
+      (
+        window as unknown as { __clipboardTest: { setMode: (m: "ok" | "fail") => void } }
+      ).__clipboardTest.setMode("fail");
+    });
+    await copyButton.click();
+    await expect(pairing.getByRole("status")).toHaveText(
+      "Copy failed. Select the link and copy it manually.",
+    );
+    expect(errors).toEqual([]);
+  });
+
   test("the scorer shows no site chrome", async ({ admin, openDevice }) => {
     const { match } = await seedActive(admin, [1, 2]);
     const pairing = await createPairing(admin, match.id, 1);

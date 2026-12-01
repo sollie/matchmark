@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import ShooterPicker from "./ShooterPicker.svelte";
 import { stubFetch } from "../test/fetch";
@@ -53,6 +53,28 @@ describe("ShooterPicker", () => {
     expect((screen.getByRole("combobox", { name: "Shooter" }) as HTMLInputElement).value).toBe(
       "Rick Roe",
     );
+  });
+
+  it("ignores Enter during IME composition and activates on normal Enter", async () => {
+    const { user, onselect } = setup();
+    const input = screen.getByRole("combobox", { name: "Shooter" });
+    await user.type(input, "o");
+    const option = await screen.findByRole("option", { name: /Jane Doe/ });
+    await user.keyboard("{ArrowDown}");
+    expect(option.getAttribute("aria-selected")).toBe("true");
+    onselect.mockClear();
+
+    await fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(onselect).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+
+    await fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(onselect).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(onselect).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    expect(input.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("hides excluded shooters", async () => {

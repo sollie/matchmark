@@ -123,6 +123,7 @@
       const step = e.key === "ArrowDown" ? 1 : -1;
       active = (active + step + optionCount) % optionCount;
     } else if (e.key === "Enter" && open && active >= 0 && active < optionCount) {
+      if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       activate(active);
     } else if (e.key === "Escape" && open) {

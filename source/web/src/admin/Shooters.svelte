@@ -67,7 +67,7 @@
   }
 
   function onenter(e: KeyboardEvent) {
-    if (e.key !== "Enter") return;
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
     clearTimeout(timer);
     commitSearch();
   }
@@ -210,6 +210,7 @@
       <Input
         type="search"
         name="q"
+        enterkeyhint="search"
         autocomplete="off"
         spellcheck={false}
         bind:value={query}

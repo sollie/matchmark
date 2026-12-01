@@ -53,4 +53,11 @@ describe("ChangePassword", () => {
     expect(lengthStatus.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe("✓");
     expect(matchStatus.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe("✓");
   });
+
+  it("sets enterkeyhint on password inputs", () => {
+    render(ChangePassword);
+    expect(screen.getByLabelText("Current password").getAttribute("enterkeyhint")).toBe("next");
+    expect(screen.getByLabelText("New password").getAttribute("enterkeyhint")).toBe("next");
+    expect(screen.getByLabelText("Confirm new password").getAttribute("enterkeyhint")).toBe("done");
+  });
 });
