@@ -388,7 +388,7 @@ func (r *Repository) ExistingWAIDs(ctx context.Context, waids []string) (map[str
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var w string
 		if err := rows.Scan(&w); err != nil {
