@@ -1,0 +1,160 @@
+import { tick, type Component } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/svelte";
+import App from "./App.svelte";
+import type { LazyRouteKind, RouteLoaders } from "./lib/routes";
+import { navigate } from "./lib/router.svelte";
+import { club } from "./lib/club.svelte";
+import { stubFetch } from "./test/fetch";
+import AltStubRoute from "./test/AltStubRoute.svelte";
+import StubRoute, { resetStubMountCount, stubMountCount } from "./test/StubRoute.svelte";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function createMockLoaders(
+  overrides: Partial<Record<LazyRouteKind, () => Promise<{ default: Component }>>> = {},
+) {
+  const make = (kind: LazyRouteKind) =>
+    vi.fn(overrides[kind] ?? (() => Promise.resolve({ default: StubRoute })));
+  return {
+    spectator: make("spectator"),
+    results: make("results"),
+    scorecard: make("scorecard"),
+    scorer: make("scorer"),
+    admin: make("admin"),
+  } satisfies RouteLoaders;
+}
+
+let originalFetch: typeof fetch;
+let originalMatchMedia: typeof window.matchMedia;
+
+beforeEach(() => {
+  originalFetch = globalThis.fetch;
+  originalMatchMedia = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  stubFetch(() => ({ body: {} }));
+  resetStubMountCount();
+  navigate("/");
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  window.matchMedia = originalMatchMedia;
+  navigate("/");
+  club.name = "";
+  club.hasLogo = false;
+  club.logoWidth = 0;
+  club.logoHeight = 0;
+  club.version = 0;
+});
+
+describe("App lazy route loading", () => {
+  it("renders LoadingState inside main while a route chunk is pending and only loads the visited route", async () => {
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+
+    render(App, { loaders });
+
+    const main = screen.getByRole("main");
+    expect(main.getAttribute("id")).toBe("main-content");
+    expect(main.getAttribute("tabindex")).toBe("-1");
+    expect(within(main).getByRole("status").textContent).toContain("Loading…");
+    expect(loaders.spectator).toHaveBeenCalledTimes(1);
+    expect(loaders.admin).not.toHaveBeenCalled();
+    expect(loaders.results).not.toHaveBeenCalled();
+    expect(loaders.scorecard).not.toHaveBeenCalled();
+    expect(loaders.scorer).not.toHaveBeenCalled();
+
+    pending.resolve({ default: StubRoute });
+
+    expect((await screen.findByTestId("stub-route")).textContent?.trim()).toBe("stub:/:1");
+    expect(stubMountCount).toBe(1);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps the route mounted without refetching or flashing loading across sub-route navigation", async () => {
+    navigate("/admin/matches");
+    const loaders = createMockLoaders();
+
+    render(App, { loaders });
+    expect((await screen.findByTestId("stub-route")).textContent?.trim()).toBe(
+      "stub:/admin/matches:1",
+    );
+    expect(loaders.admin).toHaveBeenCalledTimes(1);
+
+    navigate("/admin/shooters");
+    await tick();
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByTestId("stub-route").textContent?.trim()).toBe("stub:/admin/shooters:1");
+    expect(stubMountCount).toBe(1);
+    expect(loaders.admin).toHaveBeenCalledTimes(1);
+
+    resetStubMountCount();
+    navigate("/results");
+    expect(await screen.findByText("stub:/results:1")).toBeTruthy();
+    expect(loaders.results).toHaveBeenCalledTimes(1);
+
+    navigate("/results/42");
+    await tick();
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByTestId("stub-route").textContent?.trim()).toBe("stub:/results/42:1");
+    expect(stubMountCount).toBe(1);
+    expect(loaders.results).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders NotFound eagerly without invoking lazy loaders", () => {
+    navigate("/does-not-exist");
+    const loaders = createMockLoaders();
+
+    render(App, { loaders });
+
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    for (const loader of Object.values(loaders)) {
+      expect(loader).not.toHaveBeenCalled();
+    }
+  });
+
+  it("displays the latest navigated route even if an earlier chunk resolves afterward", async () => {
+    const spectatorPending = deferred<{ default: Component }>();
+    const resultsPending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({
+      spectator: () => spectatorPending.promise,
+      results: () => resultsPending.promise,
+    });
+
+    render(App, { loaders });
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    navigate("/results");
+    await tick();
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    resultsPending.resolve({ default: AltStubRoute });
+    expect((await screen.findByTestId("alt-stub-route")).textContent?.trim()).toBe("alt:/results");
+
+    spectatorPending.resolve({ default: StubRoute });
+    await tick();
+    expect(screen.getByTestId("alt-stub-route").textContent?.trim()).toBe("alt:/results");
+    expect(screen.queryByTestId("stub-route")).toBeNull();
+  });
+});

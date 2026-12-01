@@ -1,19 +1,53 @@
 <script lang="ts">
+  import { onDestroy, type Component } from "svelte";
   import { router } from "./lib/router.svelte";
-  import Spectator from "./routes/Spectator.svelte";
-  import Results from "./routes/Results.svelte";
-  import Scorecard from "./routes/Scorecard.svelte";
-  import Scorer from "./routes/Scorer.svelte";
-  import Admin from "./admin/Admin.svelte";
+  import {
+    defaultRouteLoaders,
+    routeKind,
+    type LazyRouteKind,
+    type RouteLoaders,
+  } from "./lib/routes";
   import NotFound from "./routes/NotFound.svelte";
   import Footer from "./lib/Footer.svelte";
   import SiteHeader from "./lib/SiteHeader.svelte";
+  import LoadingState from "./lib/ui/LoadingState.svelte";
   import Toaster from "./lib/ui/Toaster.svelte";
   import { refreshClub } from "./lib/club.svelte";
+
+  let { loaders = defaultRouteLoaders }: { loaders?: RouteLoaders } = $props();
+
+  const kind = $derived(routeKind(router.path));
+  let resolved = $state<Partial<Record<LazyRouteKind, Component>>>({});
+  const inFlight = new Map<LazyRouteKind, Promise<void>>();
+  let alive = true;
+
+  onDestroy(() => {
+    alive = false;
+  });
+
+  function loadRoute(target: LazyRouteKind) {
+    if (resolved[target] || inFlight.has(target)) return;
+    const task = loaders[target]()
+      .then((mod) => {
+        if (alive) resolved[target] = mod.default;
+      })
+      .finally(() => {
+        inFlight.delete(target);
+      });
+    inFlight.set(target, task);
+  }
 
   $effect(() => {
     void refreshClub();
   });
+
+  $effect(() => {
+    if (kind !== "not-found") {
+      loadRoute(kind);
+    }
+  });
+
+  const ActiveRoute = $derived(kind === "not-found" ? null : (resolved[kind] ?? null));
 
   function skipToMain(e: MouseEvent) {
     const main = document.querySelector<HTMLElement>("main");
@@ -35,18 +69,12 @@
 <Toaster />
 
 <div class="flex-1">
-  {#if router.path === "/"}
-    <Spectator />
-  {:else if router.path === "/results" || router.path.startsWith("/results/")}
-    <Results />
-  {:else if router.path.startsWith("/scorecard/")}
-    <Scorecard />
-  {:else if router.path === "/score"}
-    <Scorer />
-  {:else if router.path === "/admin" || router.path.startsWith("/admin/")}
-    <Admin />
-  {:else}
+  {#if kind === "not-found"}
     <NotFound />
+  {:else if ActiveRoute}
+    <ActiveRoute />
+  {:else}
+    <main id="main-content" tabindex="-1" class="p-4"><LoadingState /></main>
   {/if}
 </div>
 
