@@ -1,13 +1,4 @@
-import {
-  createMatch,
-  expect,
-  openMatch,
-  row,
-  section,
-  seedEntry,
-  setStatus,
-  test,
-} from "./helpers";
+import { createMatch, entryCard, expect, openMatch, seedEntry, setStatus, test } from "./helpers";
 
 test.describe("course shot counts", () => {
   test("every segment of every course demands its expected shots", async ({
@@ -23,7 +14,7 @@ test.describe("course shot counts", () => {
         const entry = await seedEntry(admin, match.id, 1, course.categories[0]);
         await setStatus(admin, match.id, "active");
         await openMatch(page, match.id);
-        const entryRow = row(page, entry.shooter.last_name);
+        const entryRow = entryCard(page, entry.shooter.last_name);
 
         for (const [index, shots] of course.segmentShots.entries()) {
           const segmentNumber = index + 1;

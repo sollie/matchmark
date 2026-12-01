@@ -121,12 +121,40 @@ describe("Entries", () => {
     expect(await optionLabels(user, "Move category")).toEqual(["Revolver 1500"]);
   });
 
-  it("titles segment columns with the rulebook segment name", () => {
+  it("renders entries as a semantic list of cards without a table", () => {
     setup([entry()], "150");
-    expect(screen.getByRole("columnheader", { name: "M1" }).getAttribute("title")).toBe("Match 1");
-    expect(screen.getByRole("columnheader", { name: "Segment 2" }).getAttribute("title")).toBe(
-      "Segment 2",
-    );
+    expect(screen.queryByRole("table")).toBeNull();
+    const list = screen.getByRole("list", { name: "Entries" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(within(items[0]).getByRole("group", { name: "Lane 1 Match 1" })).toBeTruthy();
+    expect(within(items[0]).getByRole("group", { name: "Lane 1 Segment 2" })).toBeTruthy();
+  });
+
+  it("hides decorative status glyphs in the ring-count dialog from assistive technology", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Lane 1 segment 2: Edit" }));
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog)
+        .getByText(/30 to go/)
+        .querySelector('[aria-hidden="true"]')?.textContent,
+    ).toBe("⚠");
+    const x = within(dialog).getByLabelText("X");
+    await user.clear(x);
+    await user.type(x, "30");
+    expect(
+      within(dialog)
+        .getByText(/Shots match/)
+        .querySelector('[aria-hidden="true"]')?.textContent,
+    ).toBe("✓");
+    await user.clear(x);
+    await user.type(x, "35");
+    expect(
+      within(dialog)
+        .getByText(/5 too many/)
+        .querySelector('[aria-hidden="true"]')?.textContent,
+    ).toBe("⚠");
   });
 
   it("keeps the current category of a legacy entry selectable when editing", async () => {
@@ -147,9 +175,11 @@ describe("Entries", () => {
 
   it("labels each segment as Accepted or Open", () => {
     setup();
-    const row = screen.getByRole("row", { name: /Jane Doe/ });
-    expect(within(row).getByText("Accepted")).toBeTruthy();
-    expect(within(row).getByText("Open")).toBeTruthy();
+    const item = within(screen.getByRole("list", { name: "Entries" }))
+      .getAllByRole("listitem")
+      .find((el) => el.textContent?.includes("Jane Doe"))!;
+    expect(within(item).getByText("Accepted")).toBeTruthy();
+    expect(within(item).getByText("Open")).toBeTruthy();
   });
 
   it("shows scores and tells scored-but-unlocked segments from untouched ones", () => {
@@ -178,13 +208,15 @@ describe("Entries", () => {
         ],
       }),
     ]);
-    const row = screen.getByRole("row", { name: /Jane Doe/ });
-    expect(within(row).getByText("Accepted")).toBeTruthy();
-    expect(within(row).getByText("287")).toBeTruthy();
-    expect(within(row).getByText("Scored, not locked")).toBeTruthy();
-    expect(within(row).getByText("295")).toBeTruthy();
-    expect(within(row).getAllByText("Open")).toHaveLength(1);
-    expect(within(row).getAllByText("pts")).toHaveLength(2);
+    const item = within(screen.getByRole("list", { name: "Entries" }))
+      .getAllByRole("listitem")
+      .find((el) => el.textContent?.includes("Jane Doe"))!;
+    expect(within(item).getByText("Accepted")).toBeTruthy();
+    expect(within(item).getByText("287")).toBeTruthy();
+    expect(within(item).getByText("Scored, not locked")).toBeTruthy();
+    expect(within(item).getByText("295")).toBeTruthy();
+    expect(within(item).getAllByText("Open")).toHaveLength(1);
+    expect(within(item).getAllByText("pts")).toHaveLength(2);
   });
 
   it("unlocks a locked segment and reloads", async () => {

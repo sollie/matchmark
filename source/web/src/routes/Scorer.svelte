@@ -181,7 +181,7 @@
               <p
                 class="m-0 flex items-center gap-3 rounded-lg border border-dashed border-border bg-neutral-bg p-4 text-lg font-semibold text-neutral-fg"
               >
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.current.segment_number)} is locked.
               </p>
             {:else}
@@ -235,14 +235,16 @@
                   </p>
                   <p class="m-0">
                     {#if scorer.sum === scorer.current.expected_shots}
-                      <Badge tone="success">✓ Shots match</Badge>
+                      <Badge tone="success"><span aria-hidden="true">✓</span> Shots match</Badge>
                     {:else if scorer.sum > scorer.current.expected_shots}
                       <Badge tone="danger">
-                        ⚠ {scorer.sum - scorer.current.expected_shots} too many
+                        <span aria-hidden="true">⚠</span>
+                        {scorer.sum - scorer.current.expected_shots} too many
                       </Badge>
                     {:else}
                       <Badge tone="warning">
-                        ⚠ {scorer.current.expected_shots - scorer.sum} to go
+                        <span aria-hidden="true">⚠</span>
+                        {scorer.current.expected_shots - scorer.sum} to go
                       </Badge>
                     {/if}
                   </p>
@@ -281,7 +283,9 @@
                   ]}
                   aria-live="polite"
                 >
-                  {scorer.saveStatus}
+                  {#if scorer.canLock}Saved <span aria-hidden="true">
+                      ✓
+                    </span>{:else}{scorer.saveStatus}{/if}
                 </p>
               </div>
             {/if}
@@ -364,13 +368,13 @@
             <h2 class="m-0 text-lg">Waiting</h2>
             {#if scorer.waitingSegment}
               <p class="{banner} flex items-start gap-2">
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.waitingSegment.segment_number)} is locked. Waiting for {scorer
                   .session.shooter_name} to accept.
               </p>
             {:else}
               <p class="{banner} flex items-start gap-2">
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.session.current_segment)} is locked. Waiting for the other
                 lanes and the admin.
               </p>

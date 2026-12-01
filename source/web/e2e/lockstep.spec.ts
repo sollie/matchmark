@@ -2,9 +2,9 @@ import {
   createMatch,
   createPairing,
   defaultCourse,
+  entryCard,
   expect,
   openMatch,
-  row,
   seedEntry,
   setCounts,
   setStatus,
@@ -40,10 +40,10 @@ test.describe("lockstep segments", () => {
       await expect(device.getByText("Result accepted", { exact: true })).toBeVisible();
     }
     await expect(
-      row(page, first.shooter.last_name).getByText("Accepted", { exact: true }).first(),
+      entryCard(page, first.shooter.last_name).getByText("Accepted", { exact: true }).first(),
     ).toBeVisible();
     await expect(
-      row(page, second.shooter.last_name).getByText("Accepted", { exact: true }).first(),
+      entryCard(page, second.shooter.last_name).getByText("Accepted", { exact: true }).first(),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Start next segment" }).click();

@@ -326,7 +326,14 @@
 
   <Table label="Shooters list">
     <thead>
-      <tr><th>Name</th><th>Country</th><th>Club</th><th>WAID</th><th>Entries</th><th></th></tr>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Country</th>
+        <th scope="col">Club</th>
+        <th scope="col">WAID</th>
+        <th scope="col">Entries</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
     </thead>
     <tbody>
       {#each shooters as s (s.id)}

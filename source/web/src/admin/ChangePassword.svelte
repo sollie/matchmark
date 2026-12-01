@@ -4,9 +4,8 @@
   import { errorMessage } from "../lib/api/util";
   import { focusFirstInvalid } from "../lib/formErrors";
   import PasswordInput from "../lib/PasswordInput.svelte";
-  import { navigate } from "../lib/router.svelte";
   import { logout, refreshAdminSession } from "../lib/session.svelte";
-  import Button from "../lib/ui/Button.svelte";
+  import Button, { buttonVariants } from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
 
   let { forced = false, ondone = () => {} }: { forced?: boolean; ondone?: () => void } = $props();
@@ -60,11 +59,7 @@
   }
 </script>
 
-<main
-  id={forced ? "main-content" : undefined}
-  tabindex="-1"
-  class="mx-auto max-w-md p-4 pt-6 sm:pt-10"
->
+<div class="mx-auto max-w-md p-4 pt-6 sm:pt-10">
   <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
     {#if done && !forced}
       <div class="flex flex-col items-center gap-3 text-center" role="status">
@@ -76,7 +71,7 @@
         </span>
         <h1 class="m-0 text-xl">Password changed</h1>
         <p class="m-0 text-muted">Your other sessions were signed out.</p>
-        <Button onclick={() => navigate("/admin")}>Continue</Button>
+        <a href="/admin" class={buttonVariants()}>Continue</a>
       </div>
     {:else}
       <h1 class="m-0 mb-1 text-xl">Change password</h1>
@@ -105,7 +100,9 @@
             class={["m-0 text-sm", lengthMet ? "text-success-fg" : "text-muted"]}
             aria-live="polite"
           >
-            {#if lengthMet}✓ {minLength} characters or more{:else}{next.length} / {minLength} characters{/if}
+            {#if lengthMet}<span aria-hidden="true">✓</span>
+              {minLength} characters or more{:else}{next.length}
+              / {minLength} characters{/if}
           </p>
         </div>
         <div class="flex flex-col gap-1">
@@ -123,7 +120,8 @@
             class={["m-0 min-h-5 text-sm", matches ? "text-success-fg" : "text-danger-fg"]}
             aria-live="polite"
           >
-            {#if matches}✓ Passwords match{:else if mismatch}Passwords do not match{/if}
+            {#if matches}<span aria-hidden="true">✓</span> Passwords match{:else if mismatch}Passwords
+              do not match{/if}
           </p>
         </div>
         <p class="m-0 text-sm text-muted">
@@ -137,4 +135,4 @@
       </form>
     {/if}
   </div>
-</main>
+</div>

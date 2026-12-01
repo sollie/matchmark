@@ -6,6 +6,7 @@ import {
   createMatch,
   createPairing,
   createShooter,
+  entryCard,
   expect,
   openMatch,
   row,
@@ -27,13 +28,13 @@ test.describe("matches", () => {
     await expect(link).toHaveAttribute("rel", /noopener/);
   });
 
-  function segmentHeaders(page: Page) {
-    return section(page, "Entries and progress").getByRole("columnheader", {
-      name: /^(M\d|Stage \d\+\d)$/,
-    });
+  function segmentGroups(page: Page) {
+    return section(page, "Entries and progress")
+      .getByRole("list", { name: "Entries" })
+      .getByRole("group", { name: /^Lane 1 / });
   }
 
-  test("every course shows its label and one column per segment", async ({
+  test("every course shows its label and one card per segment", async ({
     adminPage: page,
     admin,
     courses,
@@ -55,12 +56,22 @@ test.describe("matches", () => {
         const id = Number(page.url().split("/").pop());
         await seedEntry(admin, id, 1, course.categories[0]);
         await openMatch(page, id);
-        await expect(segmentHeaders(page)).toHaveCount(course.segments);
-        await expect(segmentHeaders(page)).toHaveText(
+        const groups = segmentGroups(page);
+        await expect(groups).toHaveCount(course.segments);
+        const expected =
           course.segments === 6
-            ? ["M1", "M2", "M3", "M4", "Stage 1+2", "Stage 3+4"]
-            : ["Stage 1+2", "Stage 3+4"],
-        );
+            ? [
+                "Lane 1 Match 1",
+                "Lane 1 Match 2",
+                "Lane 1 Match 3",
+                "Lane 1 Match 4",
+                "Lane 1 Match 5 · Stage 1+2",
+                "Lane 1 Match 5 · Stage 3+4",
+              ]
+            : ["Lane 1 Stage 1+2", "Lane 1 Stage 3+4"];
+        for (const [index, label] of expected.entries()) {
+          await expect(groups.nth(index)).toHaveAttribute("aria-label", label);
+        }
 
         await page.goto("/admin");
         await expect(row(page, name)).toContainText(course.label);
@@ -186,7 +197,7 @@ test.describe("matches", () => {
     const late = await createShooter(admin);
     await addEntry(admin, match.id, late.id, 3);
     await page.reload();
-    await expect(row(page, late.last_name)).toBeVisible();
+    await expect(entryCard(page, late.last_name)).toBeVisible();
 
     await page.getByRole("button", { name: "Start match" }).click();
     await confirmDialog(page).getByRole("button", { name: "Start match" }).click();
@@ -238,7 +249,7 @@ test.describe("matches", () => {
       data: { shooter_id: extra.id, category: "Revolver 1500", lane: 3 },
     });
     expect(refused.status()).toBe(409);
-    await expect(row(page, extra.last_name)).toHaveCount(0);
+    await expect(entryCard(page, extra.last_name)).toHaveCount(0);
   });
 
   test("a draft match can be edited", async ({ courses, adminPage: page, admin }) => {
@@ -260,7 +271,7 @@ test.describe("matches", () => {
 
     await seedEntry(admin, match.id, 1, target.categories[0]);
     await openMatch(page, match.id);
-    await expect(segmentHeaders(page)).toHaveCount(target.segments);
+    await expect(segmentGroups(page)).toHaveCount(target.segments);
 
     await page.goto("/admin");
     const listed = row(page, name);

@@ -280,14 +280,14 @@ describe("Scorer", () => {
     await open(server, session([false], { disputed: [1], counts: { 10: 30 } }));
     const lock = screen.getByRole("button", { name: "Lock segment" });
     expect(lock).toHaveProperty("disabled", false);
-    expect(screen.getByText("Saved ✓")).toBeTruthy();
+    expect(screen.getByText("Saved")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Decrease 10" }));
     await user.click(screen.getByRole("button", { name: "Increase 9" }));
     expect(lock).toHaveProperty("disabled", true);
     expect(lock.getAttribute("aria-describedby")).toBe("save-status");
     expect(screen.getByText("Unsaved changes: press Save, then Lock segment.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved ✓");
+    await screen.findByText("Saved");
     expect(lock).toHaveProperty("disabled", false);
   });
 
@@ -413,6 +413,29 @@ describe("Scorer", () => {
       expect.stringContaining("Ring counts must add up to"),
       expect.anything(),
     );
+  });
+
+  it("hides decorative status glyphs from assistive technology", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server, session([false]));
+
+    const toGoGlyph = screen.getByText("⚠");
+    expect(toGoGlyph.getAttribute("aria-hidden")).toBe("true");
+
+    await user.clear(screen.getByLabelText("X count"));
+    await user.type(screen.getByLabelText("X count"), "30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const checks = await screen.findAllByText("✓");
+    expect(checks.length).toBe(2);
+    for (const check of checks) {
+      expect(check.getAttribute("aria-hidden")).toBe("true");
+    }
+
+    server.streams[0].send("snapshot", session([true], { phase: "waiting" }));
+    const lock = await screen.findByText("🔒");
+    expect(lock.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("requires confirmation before unpairing a device", async () => {

@@ -2,9 +2,9 @@ import type { APIRequestContext } from "@playwright/test";
 import {
   createMatch,
   createPairing,
+  entryCard,
   expect,
   openMatch,
-  row,
   section,
   seedEntry,
   setCounts,
@@ -124,7 +124,7 @@ test.describe("pairing and scorer device", () => {
       await expect(scorer.getByText("Segment locked", { exact: true })).toBeVisible();
 
       await openMatch(page, match.id);
-      const segment = row(page, entries[1].shooter.last_name)
+      const segment = entryCard(page, entries[1].shooter.last_name)
         .getByRole("group", { name: /^Lane \d+ / })
         .first();
       await expect(segment.getByText("Awaiting acceptance", { exact: true })).toBeVisible();
@@ -150,19 +150,19 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByLabel("10 count", { exact: true })).toHaveCount(0);
 
     await openMatch(page, match.id);
-    const badge = row(section(page, "Entries and progress"), entries[1].shooter.last_name)
+    const badge = entryCard(section(page, "Entries and progress"), entries[1].shooter.last_name)
       .getByText("Awaiting acceptance", { exact: true })
       .first();
     await expect(badge).toBeVisible();
     await expect(
-      row(section(page, "Entries and progress"), entries[1].shooter.last_name).getByTitle(
+      entryCard(section(page, "Entries and progress"), entries[1].shooter.last_name).getByTitle(
         `Scored by lane 1 ${entries[0].shooter.first_name} ${entries[0].shooter.last_name}`,
       ),
     ).toBeVisible();
 
     await page.getByRole("button", { name: `Lane ${entries[1].lane} segment 1: Accept` }).click();
     await expect(
-      row(page, entries[1].shooter.last_name).getByText("Accepted", { exact: true }).first(),
+      entryCard(page, entries[1].shooter.last_name).getByText("Accepted", { exact: true }).first(),
     ).toBeVisible();
     await expect(badge).toHaveCount(0);
   });
@@ -175,9 +175,12 @@ test.describe("pairing and scorer device", () => {
     const { match, entries } = await seedActive(admin, [1, 2]);
     const pairing = await createPairing(admin, match.id, 1);
     await openMatch(page, match.id);
-    const lockedBadge = row(page, entries[1].shooter.last_name).getByText("Awaiting acceptance", {
-      exact: true,
-    });
+    const lockedBadge = entryCard(page, entries[1].shooter.last_name).getByText(
+      "Awaiting acceptance",
+      {
+        exact: true,
+      },
+    );
     await expect(lockedBadge).toHaveCount(0);
 
     const scorer = await openDevice(pairing.token);
@@ -344,7 +347,7 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByRole("alert")).toHaveText("admin scoring required");
 
     await openMatch(page, match.id);
-    const entryRow = row(page, entries[0].shooter.last_name);
+    const entryRow = entryCard(page, entries[0].shooter.last_name);
     await page.getByRole("button", { name: `Lane ${entries[0].lane} segment 1: Edit` }).click();
     await page.getByLabel("10", { exact: true }).fill("24");
     await expect(page.getByText("✓ Shots match")).toBeVisible();
