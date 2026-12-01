@@ -404,6 +404,37 @@ test.describe("matches", () => {
     expect((body.referee_waids as string[]).slice(-2)).toEqual(["2002", "1001"]);
     await expect(page).toHaveURL(/\/admin\/?$/);
   });
+
+  test("create match submit button shows busy state while the request is in flight", async ({
+    adminPage: page,
+  }) => {
+    const name = uniqueName("Pending match");
+    let release!: () => void;
+    let started!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/matches", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      started();
+      await gate;
+      await route.continue();
+    });
+
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    const submit = page.getByRole("button", { name: "Create match" });
+    await submit.click();
+    await requestStarted;
+
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+
+    release();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  });
 });
 
 async function decide(page: Page, confirmLabel: string, accept: boolean, text: string) {

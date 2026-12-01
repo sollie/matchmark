@@ -52,19 +52,24 @@ export class SpectatorFeed {
     return { accepted: segments.filter((st) => st.accepted).length, total: segments.length };
   });
 
+  syncSelection(preferredId: number | null = null): number | null {
+    if (this.#deps.screenControl.managed) return this.selected;
+    if (preferredId !== null && this.matches.some((c) => c.id === preferredId)) {
+      this.selected = preferredId;
+      return this.selected;
+    }
+    if (this.selected === null || !this.matches.some((c) => c.id === this.selected)) {
+      this.selected =
+        (this.matches.find((c) => c.status === "active") ?? this.matches[0])?.id ?? null;
+    }
+    return this.selected;
+  }
+
   async loadMatches(preferredId?: number | null) {
     const { data } = await api.GET("/api/spectator/matches");
     if (!data) return;
     this.matches = data.matches;
-    if (this.#deps.screenControl.managed) return;
-    if (preferredId != null && data.matches.some((c) => c.id === preferredId)) {
-      this.selected = preferredId;
-      return;
-    }
-    if (this.selected === null || !data.matches.some((c) => c.id === this.selected)) {
-      this.selected =
-        (data.matches.find((c) => c.status === "active") ?? data.matches[0])?.id ?? null;
-    }
+    this.syncSelection(preferredId ?? null);
   }
 
   startScreen(): () => void {

@@ -60,6 +60,17 @@ describe("match list", () => {
     await feed.loadMatches();
     expect(feed.selected).toBe(1);
   });
+
+  it("syncSelection prefers a matching id and falls back when absent or unknown", async () => {
+    const { feed } = setup([match(1, "finished"), match(2, "active"), match(3, "finished")]);
+    await feed.loadMatches();
+    expect(feed.syncSelection(3)).toBe(3);
+    expect(feed.selected).toBe(3);
+    expect(feed.syncSelection(99)).toBe(3);
+    feed.selected = null;
+    expect(feed.syncSelection(99)).toBe(2);
+    expect(feed.selected).toBe(2);
+  });
 });
 
 describe("snapshot stream", () => {

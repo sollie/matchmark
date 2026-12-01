@@ -112,4 +112,52 @@ test.describe("control room", () => {
     await expect(laneRow(room, 1).getByText("Open", { exact: true })).toBeVisible();
     await expect(room.getByRole("button", { name: "Start next segment" })).toBeDisabled();
   });
+
+  test("control room action buttons show busy state while a request is in flight", async ({
+    adminPage: page,
+    admin,
+    course,
+    baseURL,
+  }) => {
+    const match = await createMatch(admin);
+    await seedEntry(admin, match.id, 1);
+    await seedEntry(admin, match.id, 2);
+    await setStatus(admin, match.id, "active");
+    const lane1 = (await createPairing(admin, match.id, 1)).token;
+    const lane2 = (await createPairing(admin, match.id, 2)).token;
+    await deviceLock(baseURL!, lane1, 1, { "10": course.segmentOneShots });
+    await deviceLock(baseURL!, lane2, 1, { "10": course.segmentOneShots });
+    await openMatch(page, match.id);
+
+    let release!: () => void;
+    let started!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**/api/matches/${match.id}/accept-all`, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      started();
+      await gate;
+      await route.continue();
+    });
+
+    const room = section(page, "Control room");
+    const acceptAll = room.getByRole("button", { name: "Accept all" });
+    const startNext = room.getByRole("button", { name: "Start next segment" });
+    await expect(acceptAll).toBeEnabled();
+    await acceptAll.click();
+    await requestStarted;
+
+    await expect(acceptAll).toBeDisabled();
+    await expect(acceptAll).toHaveAttribute("aria-busy", "true");
+    await expect(startNext).toBeDisabled();
+
+    release();
+    await expect(room.getByText("Accepted", { exact: true })).toHaveCount(2);
+    await expect(acceptAll).not.toHaveAttribute("aria-busy", "true");
+    await expect(startNext).toBeEnabled();
+  });
 });

@@ -9,6 +9,12 @@ export function queryParams(): URLSearchParams {
   return new URLSearchParams(router.search);
 }
 
+export function parsePositiveIntParam(raw: string | null): number | null {
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 function syncLocation(): void {
   router.path = window.location.pathname;
   router.search = window.location.search;

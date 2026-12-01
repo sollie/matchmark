@@ -15,41 +15,29 @@
   } from "../lib/rulebook.svelte";
   import { spectatorColumns, standingsGroups, type StandingRow } from "../lib/standings";
   import { SpectatorFeed } from "../lib/spectatorFeed.svelte";
-  import { router, updateQuery } from "../lib/router.svelte";
+  import { parsePositiveIntParam, queryParams, updateQuery } from "../lib/router.svelte";
 
   const feed = new SpectatorFeed();
   const control = feed.control;
 
   const columns = $derived(spectatorColumns(feed.standings));
 
-  function parseMatchParam(search: string): number | null {
-    const raw = new URLSearchParams(search).get("match");
-    if (!raw || !/^\d+$/.test(raw)) return null;
-    const id = Number(raw);
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
-  }
-
-  const urlMatch = $derived(parseMatchParam(router.search));
+  const urlMatch = $derived(parsePositiveIntParam(queryParams().get("match")));
 
   $effect(() => {
     void loadRulebook();
-    void feed.loadMatches(parseMatchParam(window.location.search));
+    void feed.loadMatches(
+      parsePositiveIntParam(new URLSearchParams(window.location.search).get("match")),
+    );
   });
 
   $effect(() => feed.startScreen());
 
   $effect(() => {
     if (control.managed || feed.matches.length === 0) return;
-    if (urlMatch !== null && feed.matches.some((c) => c.id === urlMatch)) {
-      feed.selected = urlMatch;
-      return;
-    }
-    if (feed.selected === null || !feed.matches.some((c) => c.id === feed.selected)) {
-      feed.selected =
-        (feed.matches.find((c) => c.status === "active") ?? feed.matches[0])?.id ?? null;
-    }
-    if (feed.selected !== null && urlMatch !== feed.selected) {
-      updateQuery({ match: feed.selected });
+    const selected = feed.syncSelection(urlMatch);
+    if (selected !== null && urlMatch !== selected) {
+      updateQuery({ match: selected });
     }
   });
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
-  import { router, updateQuery } from "../lib/router.svelte";
+  import { parsePositiveIntParam, router, updateQuery } from "../lib/router.svelte";
   import Button from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -26,16 +26,10 @@
 
   const pages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 
-  function parsePage(raw: string | null): number {
-    if (!raw || !/^\d+$/.test(raw)) return 1;
-    const n = Number(raw);
-    return Number.isSafeInteger(n) && n >= 1 ? n : 1;
-  }
-
   function readQuery(search: string) {
     const params = new URLSearchParams(search);
     return {
-      page: parsePage(params.get("page")),
+      page: parsePositiveIntParam(params.get("page")) ?? 1,
       user: params.get("user") ?? "",
       action: params.get("action") ?? "",
       from: params.get("from") ?? "",

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { navigate, queryParams, router, updateQuery } from "./router.svelte";
+import { navigate, parsePositiveIntParam, queryParams, router, updateQuery } from "./router.svelte";
 
 beforeEach(() => {
   history.replaceState(null, "", "/");
@@ -75,5 +75,25 @@ describe("router query state", () => {
     expect(window.location.hash).toBe("#history");
     expect(queryParams().get("scorer")).toBe("Jane Doe");
     expect(queryParams().get("segment")).toBe("1");
+  });
+});
+
+describe("parsePositiveIntParam", () => {
+  it("parses positive safe integers", () => {
+    expect(parsePositiveIntParam("1")).toBe(1);
+    expect(parsePositiveIntParam("42")).toBe(42);
+    expect(parsePositiveIntParam("07")).toBe(7);
+  });
+
+  it("rejects null, empty, zero, negative, non-numeric, and unsafe values", () => {
+    expect(parsePositiveIntParam(null)).toBeNull();
+    expect(parsePositiveIntParam("")).toBeNull();
+    expect(parsePositiveIntParam("0")).toBeNull();
+    expect(parsePositiveIntParam("-3")).toBeNull();
+    expect(parsePositiveIntParam("1.5")).toBeNull();
+    expect(parsePositiveIntParam("abc")).toBeNull();
+    expect(parsePositiveIntParam("12px")).toBeNull();
+    expect(parsePositiveIntParam(" 1 ")).toBeNull();
+    expect(parsePositiveIntParam("9007199254740992")).toBeNull();
   });
 });

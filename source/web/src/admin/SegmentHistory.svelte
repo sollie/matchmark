@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
-  import { router, updateQuery } from "../lib/router.svelte";
+  import { parsePositiveIntParam, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import { segmentLabel } from "../lib/rulebook.svelte";
   import Badge, { type BadgeTone } from "../lib/ui/Badge.svelte";
@@ -48,15 +48,11 @@
 
   function readFilters(search: string) {
     const params = new URLSearchParams(search);
-    const rawSegment = params.get("segment") ?? "";
-    const parsedSegment =
-      /^\d+$/.test(rawSegment) && Number.isSafeInteger(Number(rawSegment)) && Number(rawSegment) > 0
-        ? rawSegment
-        : "";
+    const parsedSegment = parsePositiveIntParam(params.get("segment"));
     return {
       scorer: params.get("scorer") ?? "",
       shooter: params.get("shooter") ?? "",
-      segment: parsedSegment,
+      segment: parsedSegment !== null ? String(parsedSegment) : "",
     };
   }
 
