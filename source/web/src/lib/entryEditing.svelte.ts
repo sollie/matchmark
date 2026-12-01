@@ -68,6 +68,8 @@ export class EntryEditor {
   error = $state("");
   countsError = $state("");
   openedStored = $state("");
+  adding = $state(false);
+  savingCounts = $state(false);
 
   readonly #deps: Deps;
 
@@ -157,23 +159,29 @@ export class EntryEditor {
   }
 
   async add(): Promise<void> {
+    if (this.adding) return;
     this.submitted = true;
     if (this.shooterId === null || this.laneError) return;
     this.archivedBlock = null;
-    const ok = await this.#run(
-      this.#deps
-        .commands()
-        .add({ shooter_id: this.shooterId, category: this.category, lane: this.lane }),
-    );
-    if (!ok && this.error === "shooter_archived") {
-      this.error = "";
-      this.archivedBlock = this.chosen;
-    }
-    if (ok) {
-      this.laneInput = null;
-      this.shooterId = null;
-      this.chosen = null;
-      this.submitted = false;
+    this.adding = true;
+    try {
+      const ok = await this.#run(
+        this.#deps
+          .commands()
+          .add({ shooter_id: this.shooterId, category: this.category, lane: this.lane }),
+      );
+      if (!ok && this.error === "shooter_archived") {
+        this.error = "";
+        this.archivedBlock = this.chosen;
+      }
+      if (ok) {
+        this.laneInput = null;
+        this.shooterId = null;
+        this.chosen = null;
+        this.submitted = false;
+      }
+    } finally {
+      this.adding = false;
     }
   }
 
@@ -288,11 +296,16 @@ export class EntryEditor {
   }
 
   async saveCounts(): Promise<{ entry: Entry; segment: number } | null> {
-    if (!this.scoring) return null;
+    if (!this.scoring || this.savingCounts) return null;
     const { entry, segment, counts } = this.scoring;
-    this.countsError = (await this.#deps.commands().saveCounts(entry.id, segment, counts)) ?? "";
-    if (this.countsError) return null;
-    this.closeCounts();
-    return { entry, segment };
+    this.savingCounts = true;
+    try {
+      this.countsError = (await this.#deps.commands().saveCounts(entry.id, segment, counts)) ?? "";
+      if (this.countsError) return null;
+      this.closeCounts();
+      return { entry, segment };
+    } finally {
+      this.savingCounts = false;
+    }
   }
 }

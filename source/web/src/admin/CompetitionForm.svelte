@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
   import { localDate } from "../lib/datetime";
-  import { onMount } from "svelte";
   import { club, refreshClub } from "../lib/club.svelte";
   import { admin } from "../lib/session.svelte";
-  import { dateError, dateRangeError, requiredError } from "../lib/formErrors";
+  import { dateError, dateRangeError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import Button from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -42,6 +41,7 @@
   );
   let error = $state("");
   let submitted = $state(false);
+  let busy = $state(false);
   let ranges = $state<Range[]>([]);
   let rangeChoice = $state(
     untrack(() => (competition?.range_id == null ? noRange : String(competition.range_id))),
@@ -67,6 +67,8 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget as HTMLFormElement;
     error = "";
     submitted = true;
     if (
@@ -74,8 +76,11 @@
       dateError(startDate) ||
       dateError(endDate) ||
       dateRangeError(startDate, endDate)
-    )
+    ) {
+      await tick();
+      focusFirstInvalid(form);
       return;
+    }
     const body = {
       name: name.trim(),
       start_date: startDate.trim(),
@@ -84,14 +89,19 @@
       referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
       range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
     };
-    const result = competition
-      ? await api.PUT("/api/competitions/{competitionID}", {
-          params: { path: { competitionID: competition.id } },
-          body,
-        })
-      : await api.POST("/api/competitions", { body });
-    if (result.error) error = failure(result);
-    else saved();
+    busy = true;
+    try {
+      const result = competition
+        ? await api.PUT("/api/competitions/{competitionID}", {
+            params: { path: { competitionID: competition.id } },
+            body,
+          })
+        : await api.POST("/api/competitions", { body });
+      if (result.error) error = failure(result);
+      else saved();
+    } finally {
+      busy = false;
+    }
   }
 </script>
 
@@ -103,21 +113,27 @@
 >
   <div class="grid gap-4 sm:grid-cols-2">
     <Field label="Competition name" error={nameError} class="sm:col-span-2">
-      <Input bind:value={name} maxlength={128} aria-invalid={nameError ? true : undefined} />
+      <Input
+        name="name"
+        autocomplete="off"
+        bind:value={name}
+        maxlength={128}
+        aria-invalid={nameError ? true : undefined}
+      />
     </Field>
     <Field label="Start date" error={startError}>
       <Input
+        type="date"
+        name="start_date"
         bind:value={startDate}
-        placeholder="YYYY-MM-DD"
-        inputmode="numeric"
         aria-invalid={startError ? true : undefined}
       />
     </Field>
     <Field label="End date" error={endError}>
       <Input
+        type="date"
+        name="end_date"
         bind:value={endDate}
-        placeholder="YYYY-MM-DD"
-        inputmode="numeric"
         aria-invalid={endError ? true : undefined}
       />
     </Field>
@@ -138,7 +154,7 @@
   <OfficialsInput role="Referee" bind:waids={refereeWaids} />
   <OfficialsInput role="Range officer" bind:waids={rangeOfficerWaids} />
   <div class="flex flex-wrap gap-2">
-    <Button type="submit">Save</Button>
+    <Button type="submit" {busy}>Save</Button>
     <Button variant="secondary" onclick={cancel}>Cancel</Button>
   </div>
   {#if error}<ErrorState title={error} />{/if}

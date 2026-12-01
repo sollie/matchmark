@@ -6,9 +6,9 @@ import {
   type Category,
   createMatch,
   createShooter,
+  entryCard,
   expect,
   openMatch,
-  row,
   section,
   seedEntry,
   setCounts,
@@ -38,10 +38,11 @@ test.describe("entries", () => {
     await choose(page, "Entry category", "Pistol 1500", form);
     await form.getByRole("button", { name: "Add entry" }).click();
 
-    const added = row(page, shooter.last_name);
+    const added = entryCard(page, shooter.last_name);
     await expect(added).toBeVisible();
     await expect(added).toContainText(/Lane\s*2/);
     await expect(added).toContainText("Pistol 1500");
+    await expect(section(page, "Entries and progress").getByRole("table")).toHaveCount(0);
   });
 
   test("a taken lane is rejected and an entered shooter is not offered again", async ({
@@ -65,7 +66,7 @@ test.describe("entries", () => {
     await form.getByRole("button", { name: "Add entry" }).click();
 
     await expect(section(page, "Entries and progress").getByRole("alert")).toHaveText("conflict");
-    await expect(row(page, other.last_name)).toHaveCount(0);
+    await expect(entryCard(page, other.last_name)).toHaveCount(0);
     await expect(picker).toHaveValue(`${other.first_name} ${other.last_name}`);
   });
 
@@ -78,7 +79,7 @@ test.describe("entries", () => {
     const entry = await seedEntry(admin, match.id, 1);
     await openMatch(page, match.id);
 
-    const entryRow = row(page, entry.shooter.last_name);
+    const entryRow = entryCard(page, entry.shooter.last_name);
     await entryRow.getByRole("button", { name: "Move", exact: true }).click();
     await entryRow.getByLabel("Move lane").fill("5");
     await choose(page, "Move category", "Pistol Optical Sight 1500", entryRow);
@@ -93,7 +94,7 @@ test.describe("entries", () => {
 
     await entryRow.getByRole("button", { name: "Remove", exact: true }).click();
     await confirmDialog(page).getByRole("button", { name: "Remove entry" }).click();
-    await expect(row(page, entry.shooter.last_name)).toHaveCount(0);
+    await expect(entryCard(page, entry.shooter.last_name)).toHaveCount(0);
   });
 
   test("an admin can set and clear remarks on an entry", async ({
@@ -105,7 +106,7 @@ test.describe("entries", () => {
     const entry = await seedEntry(admin, match.id, 1);
     await openMatch(page, match.id);
 
-    const entryRow = row(page, entry.shooter.last_name);
+    const entryRow = entryCard(page, entry.shooter.last_name);
     await entryRow.getByRole("button", { name: /Edit remarks for/ }).click();
     await entryRow.getByRole("textbox", { name: /Remarks for/ }).fill("Late arrival");
     await entryRow.getByRole("button", { name: "Save remarks" }).click();
@@ -129,7 +130,9 @@ test.describe("entries layout", () => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await openMatch(page, match.id);
 
-    const segments = row(page, entry.shooter.last_name).getByRole("group", { name: /^Lane \d+ / });
+    const segments = entryCard(page, entry.shooter.last_name).getByRole("group", {
+      name: /^Lane \d+ /,
+    });
     await expect(segments).toHaveCount(course.segments);
     const scroll = page.locator("html");
     expect(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -292,7 +295,7 @@ test.describe("admin ring counts", () => {
     await setStatus(admin, match.id, "active");
     await openMatch(page, match.id);
 
-    const entryRow = row(page, entry.shooter.last_name);
+    const entryRow = entryCard(page, entry.shooter.last_name);
     const segment = entryRow.getByRole("group", { name: /^Lane \d+ / }).first();
     await page.getByRole("button", { name: `Lane ${entry.lane} segment 1: Edit` }).click();
     const counts = page.getByRole("dialog");
@@ -332,7 +335,7 @@ test.describe("admin ring counts", () => {
     await setCounts(admin, match.id, entry.entryId, 1, { "10": course.segmentOneShots }, true);
     await openMatch(page, match.id);
 
-    const segment = row(page, entry.shooter.last_name)
+    const segment = entryCard(page, entry.shooter.last_name)
       .getByRole("group", { name: /^Lane \d+ / })
       .first();
     await expect(segment.locator("strong")).toHaveText(String(course.segmentOneShots * 10));
@@ -375,7 +378,7 @@ test.describe("admin ring counts", () => {
 
     await expect(form.getByRole("combobox", { name: "Shooter" })).toHaveValue(`Ida ${lastName}`);
     await form.getByRole("button", { name: "Add entry" }).click();
-    await expect(row(page, lastName)).toBeVisible();
+    await expect(entryCard(page, lastName)).toBeVisible();
   });
 
   test("category dropdowns list only the categories the course allows", async ({
@@ -394,7 +397,7 @@ test.describe("admin ring counts", () => {
       await addForm(page).getByRole("combobox", { name: "Entry category" }).click();
       await expect(page.getByRole("listbox").getByRole("option")).toHaveText(expected);
       await page.keyboard.press("Escape");
-      const entryRow = row(page, entry.shooter.last_name);
+      const entryRow = entryCard(page, entry.shooter.last_name);
       await entryRow.getByRole("button", { name: "Move", exact: true }).click();
       await entryRow.getByRole("combobox", { name: "Move category" }).click();
       await expect(page.getByRole("listbox").getByRole("option")).toHaveText(expected);
@@ -409,7 +412,7 @@ test.describe("admin ring counts", () => {
     const match = await createMatch(admin, { course: "150" });
     const entry = await seedEntry(admin, match.id, 1, "Carbine 1500");
     await openMatch(page, match.id);
-    await expect(row(page, entry.shooter.last_name)).toContainText("Carbine 1500");
+    await expect(entryCard(page, entry.shooter.last_name)).toContainText("Carbine 1500");
   });
 
   test("an archived shooter is refused with an inline unarchive", async ({
@@ -431,6 +434,6 @@ test.describe("admin ring counts", () => {
     await page.getByRole("button", { name: "Unarchive" }).click();
     await expect(page.getByText("This shooter is archived")).toHaveCount(0);
     await form.getByRole("button", { name: "Add entry" }).click();
-    await expect(row(page, shooter.last_name)).toBeVisible();
+    await expect(entryCard(page, shooter.last_name)).toBeVisible();
   });
 });

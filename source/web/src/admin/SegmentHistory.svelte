@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { parsePositiveIntParam, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import { segmentLabel } from "../lib/rulebook.svelte";
   import Badge, { type BadgeTone } from "../lib/ui/Badge.svelte";
@@ -22,6 +23,7 @@
   let scorerOptions = $state<string[]>([]);
   let shooterOptions = $state<string[]>([]);
   let segmentOptions = $state<number[]>([]);
+  let loadId = 0;
 
   const labels: Record<string, string> = {
     locked: "Locked",
@@ -39,46 +41,66 @@
     unlocked: "warning",
   };
 
-  const union = <T,>(known: T[], more: T[]) => [...new Set([...known, ...more])].sort();
+  const unionStrings = (known: string[], more: string[]) =>
+    [...new Set([...known, ...more])].toSorted();
+  const unionNumbers = (known: number[], more: number[]) =>
+    [...new Set([...known, ...more])].toSorted((a, b) => a - b);
 
-  async function load() {
+  function readFilters(search: string) {
+    const params = new URLSearchParams(search);
+    const parsedSegment = parsePositiveIntParam(params.get("segment"));
+    return {
+      scorer: params.get("scorer") ?? "",
+      shooter: params.get("shooter") ?? "",
+      segment: parsedSegment !== null ? String(parsedSegment) : "",
+    };
+  }
+
+  async function load(filters: { scorer: string; shooter: string; segment: string }) {
+    const id = ++loadId;
     const result = await api.GET("/api/matches/{matchID}/segment-events", {
       params: {
         path: { matchID: matchId },
         query: {
-          scorer: scorer || undefined,
-          shooter: shooter || undefined,
-          segment: segment ? Number(segment) : undefined,
+          scorer: filters.scorer || undefined,
+          shooter: filters.shooter || undefined,
+          segment: filters.segment ? Number(filters.segment) : undefined,
         },
       },
     });
+    if (id !== loadId) return;
     if (!result.data) {
       error = failure(result);
       return;
     }
     error = "";
     history = result.data;
-    scorerOptions = union(
+    scorerOptions = unionStrings(
       scorerOptions,
-      result.data.events.map((e) => e.scorer_name).filter(Boolean),
+      [filters.scorer, ...result.data.events.map((e) => e.scorer_name)].filter(Boolean),
     );
-    shooterOptions = union(
+    shooterOptions = unionStrings(
       shooterOptions,
-      result.data.events.map((e) => e.shooter_name),
+      [filters.shooter, ...result.data.events.map((e) => e.shooter_name)].filter(Boolean),
     );
-    segmentOptions = union(
-      segmentOptions,
-      result.data.events.map((e) => e.segment),
-    );
+    segmentOptions = unionNumbers(segmentOptions, [
+      ...(filters.segment ? [Number(filters.segment)] : []),
+      ...result.data.events.map((e) => e.segment),
+    ]);
   }
 
   $effect(() => {
     void version;
-    void scorer;
-    void shooter;
-    void segment;
-    void load();
+    const next = readFilters(router.search);
+    scorer = next.scorer;
+    shooter = next.shooter;
+    segment = next.segment;
+    void load(next);
   });
+
+  function setFilter(key: "scorer" | "shooter" | "segment", value: string) {
+    updateQuery({ [key]: value || null }, { push: true });
+  }
 
   const actor = (e: components["schemas"]["SegmentHistoryEvent"]) =>
     e.actor_type === "device" ? `Device (${e.scorer_name || "unknown"})` : e.actor_name;
@@ -88,22 +110,35 @@
   <h2 class="m-0 text-lg">Dispute history</h2>
   <div class="grid gap-3 sm:grid-cols-3">
     <Field label="Scorer">
-      <NativeSelect aria-label="Filter by scorer" bind:value={scorer}>
+      <NativeSelect
+        aria-label="Filter by scorer"
+        value={scorer}
+        onchange={(e) => setFilter("scorer", e.currentTarget.value)}
+      >
         <option value="">All scorers</option>
         {#each scorerOptions as name (name)}<option value={name}>{name}</option>{/each}
       </NativeSelect>
     </Field>
     <Field label="Shooter">
-      <NativeSelect aria-label="Filter by shooter" bind:value={shooter}>
+      <NativeSelect
+        aria-label="Filter by shooter"
+        value={shooter}
+        onchange={(e) => setFilter("shooter", e.currentTarget.value)}
+      >
         <option value="">All shooters</option>
         {#each shooterOptions as name (name)}<option value={name}>{name}</option>{/each}
       </NativeSelect>
     </Field>
     <Field label="Segment">
-      <NativeSelect aria-label="Filter by segment" bind:value={segment}>
+      <NativeSelect
+        aria-label="Filter by segment"
+        value={segment}
+        onchange={(e) => setFilter("segment", e.currentTarget.value)}
+      >
         <option value="">All segments</option>
-        {#each segmentOptions as n (n)}<option value={String(n)}>{segmentLabel(course, n)}</option
-          >{/each}
+        {#each segmentOptions as n (n)}<option value={String(n)}>
+            {segmentLabel(course, n)}
+          </option>{/each}
       </NativeSelect>
     </Field>
   </div>
@@ -123,9 +158,9 @@
     <h3 class="m-0 text-base">Segment events</h3>
     <Table label="Segment events" class="events">
       <thead>
-        <tr
-          ><th>Time</th><th>Segment</th><th>Event</th><th>Shooter</th><th>Scorer</th><th>By</th></tr
-        >
+        <tr>
+          <th>Time</th><th>Segment</th><th>Event</th><th>Shooter</th><th>Scorer</th><th>By</th>
+        </tr>
       </thead>
       <tbody>
         {#each history.events as e (e.id)}

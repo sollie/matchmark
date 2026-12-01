@@ -16,6 +16,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     busy = true;
     error = "";
     const { error: err, response } = await api.POST("/api/admin/login", {
@@ -35,13 +36,18 @@
   }
 </script>
 
-<main class="mx-auto flex max-w-md flex-col gap-5 p-4 pt-8 sm:pt-12">
+<main
+  id="main-content"
+  tabindex="-1"
+  class="mx-auto flex max-w-md flex-col gap-5 p-4 pt-8 sm:pt-12"
+>
   <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
     <div class="mb-3 flex justify-center">
       <img
         class="block h-22 w-auto dark-theme:hidden"
         src="/brand/logo-stacked.svg"
         alt="MatchMark"
+        translate="no"
         width="163"
         height="88"
       />
@@ -49,6 +55,7 @@
         class="hidden h-22 w-auto dark-theme:block"
         src="/brand/logo-stacked-dark.svg"
         alt="MatchMark"
+        translate="no"
         width="163"
         height="88"
       />
@@ -56,15 +63,25 @@
     <h1 class="mb-4 text-center text-xl">Admin sign in</h1>
     <form class="flex flex-col gap-4" onsubmit={submit}>
       <Field label="Username">
-        <Input type="text" bind:value={username} autocomplete="username" required />
+        <Input
+          type="text"
+          name="username"
+          bind:value={username}
+          autocomplete="username"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck={false}
+          required
+        />
       </Field>
       <PasswordInput
         label="Password"
+        name="password"
         bind:value={password}
         autocomplete="current-password"
         required
       />
-      <Button type="submit" disabled={busy}>Sign in</Button>
+      <Button type="submit" {busy}>Sign in</Button>
     </form>
     {#if error}<ErrorState class="mt-4" title="Sign in failed" message={error} />{/if}
   </div>

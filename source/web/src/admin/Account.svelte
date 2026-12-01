@@ -10,19 +10,26 @@
   let waid = $state(admin.waid);
   let error = $state("");
   let saved = $state(false);
+  let saving = $state(false);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (saving) return;
     error = "";
     saved = false;
-    const result = await api.PUT("/api/admin/waid", { body: { waid } });
-    if (!result.response.ok) {
-      error = failure(result);
-      return;
+    saving = true;
+    try {
+      const result = await api.PUT("/api/admin/waid", { body: { waid } });
+      if (!result.response.ok) {
+        error = failure(result);
+        return;
+      }
+      await refreshAdminSession();
+      waid = admin.waid;
+      saved = true;
+    } finally {
+      saving = false;
     }
-    await refreshAdminSession();
-    waid = admin.waid;
-    saved = true;
   }
 </script>
 
@@ -37,9 +44,16 @@
       label="WAID"
       hint="Your WAID makes you the default Referee of the matches you create. Leave it empty to clear it."
     >
-      <Input bind:value={waid} maxlength={32} inputmode="numeric" />
+      <Input
+        name="waid"
+        autocomplete="off"
+        spellcheck={false}
+        bind:value={waid}
+        maxlength={32}
+        inputmode="numeric"
+      />
     </Field>
-    <div><Button type="submit">Save WAID</Button></div>
+    <div><Button type="submit" busy={saving}>Save WAID</Button></div>
     {#if error}<ErrorState title={error} />{/if}
     {#if saved}<p class="m-0 text-success-fg" role="status">WAID saved.</p>{/if}
   </form>

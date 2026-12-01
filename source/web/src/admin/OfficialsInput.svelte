@@ -31,7 +31,14 @@
   {#each waids as _, i (i)}
     <div class="flex items-end gap-2">
       <Field label={`${role} WAID ${i + 1}`} class="min-w-0 flex-1">
-        <Input bind:value={waids[i]} maxlength={32} inputmode="numeric" />
+        <Input
+          name={`${lower.replace(/\s+/g, "_")}_waid_${i + 1}`}
+          bind:value={waids[i]}
+          maxlength={32}
+          inputmode="numeric"
+          autocomplete="off"
+          spellcheck={false}
+        />
       </Field>
       <Button variant="secondary" onclick={() => waids.splice(i, 1)}>
         <X class="size-4" aria-hidden="true" />

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { queryParams, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import Wa1500Import from "./Wa1500Import.svelte";
   import NameFields from "./NameFields.svelte";
@@ -35,6 +36,7 @@
   let matches = $state<ShooterMatch[]>([]);
   let form = $state<ShooterInput>(blank());
   let editing = $state<number | null>(null);
+  let saving = $state(false);
   let error = $state("");
   let query = $state("");
   let importing = $state(false);
@@ -42,32 +44,47 @@
   let merging = $state<ShooterListItem | null>(null);
   let blocked = $state<{ shooter: ShooterListItem; matches: ShooterMatch[] } | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let loadId = 0;
 
-  async function load() {
-    const q = query.trim();
+  async function load(raw = query) {
+    const id = ++loadId;
+    const q = raw.trim();
     const result = await api.GET("/api/shooters", {
       params: { query: q ? { q, limit: 100, include_archived: true } : {} },
     });
+    if (id !== loadId) return;
     if (result.data) shooters = result.data.shooters;
     else error = failure(result);
+  }
+
+  function commitSearch() {
+    const q = query.trim();
+    const before = router.search;
+    updateQuery({ q: q || null }, { push: true });
+    if (router.search === before) {
+      void load(q);
+    }
   }
 
   function onenter(e: KeyboardEvent) {
     if (e.key !== "Enter") return;
     clearTimeout(timer);
-    load();
+    commitSearch();
   }
 
   function onsearch() {
     clearTimeout(timer);
-    timer = setTimeout(load, 250);
+    timer = setTimeout(commitSearch, 250);
   }
 
   async function imported(s: Shooter) {
     importing = false;
+    clearTimeout(timer);
     query = "";
     notice = `Saved ${s.first_name} ${s.last_name}.`;
-    await load();
+    const before = router.search;
+    updateQuery({ q: null });
+    if (router.search === before) await load("");
   }
 
   async function merged(target: Shooter) {
@@ -78,29 +95,42 @@
     await load();
   }
 
-  onMount(load);
+  $effect(() => {
+    const q = queryParams().get("q") ?? "";
+    clearTimeout(timer);
+    query = q;
+    void load(q);
+  });
+
+  onDestroy(() => clearTimeout(timer));
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (saving) return;
     error = "";
     const body = {
       ...form,
       first_name: normalizeFirstName(form.first_name),
       last_name: normalizeLastName(form.last_name),
     };
-    const result =
-      editing === null
-        ? await api.POST("/api/shooters", { body })
-        : await api.PUT("/api/shooters/{shooterID}", {
-            params: { path: { shooterID: editing } },
-            body,
-          });
-    if (!result.response.ok) {
-      error = failure(result);
-      return;
+    saving = true;
+    try {
+      const result =
+        editing === null
+          ? await api.POST("/api/shooters", { body })
+          : await api.PUT("/api/shooters/{shooterID}", {
+              params: { path: { shooterID: editing } },
+              body,
+            });
+      if (!result.response.ok) {
+        error = failure(result);
+        return;
+      }
+      cancel();
+      await load();
+    } finally {
+      saving = false;
     }
-    cancel();
-    await load();
   }
 
   async function fetchMatches(s: ShooterListItem) {
@@ -179,10 +209,13 @@
     <Field label="Search shooters" class="min-w-64 flex-1">
       <Input
         type="search"
+        name="q"
+        autocomplete="off"
+        spellcheck={false}
         bind:value={query}
         oninput={onsearch}
         onkeydown={onenter}
-        placeholder="Name or WAID"
+        placeholder="Name or WAID…"
       />
     </Field>
     <Button variant="secondary" aria-expanded={importing} onclick={() => (importing = !importing)}>
@@ -229,15 +262,19 @@
               const s = b.shooter;
               blocked = null;
               setArchived(s, !s.archived);
-            }}>{b.shooter.archived ? "Unarchive" : "Archive"}</Button
+            }}
           >
+            {b.shooter.archived ? "Unarchive" : "Archive"}
+          </Button>
           <Button
             variant="secondary"
             onclick={() => {
               merging = b.shooter;
               blocked = null;
-            }}>Merge into…</Button
+            }}
           >
+            Merge into…
+          </Button>
           <Button onclick={() => (blocked = null)}>Close</Button>
         </div>
       </div>
@@ -254,25 +291,53 @@
   >
     <NameFields bind:first={form.first_name} bind:last={form.last_name} />
     <Field label="Country" class="w-24">
-      <Input bind:value={form.country} maxlength={3} required />
+      <Input
+        name="country"
+        autocomplete="country"
+        autocapitalize="characters"
+        spellcheck={false}
+        bind:value={form.country}
+        maxlength={3}
+        required
+      />
     </Field>
     <Field label="Club">
-      <Input bind:value={form.club} maxlength={128} required />
+      <Input
+        name="club"
+        autocomplete="organization"
+        bind:value={form.club}
+        maxlength={128}
+        required
+      />
     </Field>
     <Field label="WAID (blank for new shooter)">
-      <Input bind:value={form.waid} maxlength={32} />
+      <Input
+        name="waid"
+        inputmode="numeric"
+        autocomplete="off"
+        spellcheck={false}
+        bind:value={form.waid}
+        maxlength={32}
+      />
     </Field>
-    <Button type="submit">{editing === null ? "Add shooter" : "Save"}</Button>
+    <Button type="submit" busy={saving}>{editing === null ? "Add shooter" : "Save"}</Button>
     {#if editing !== null}<Button variant="secondary" onclick={cancel}>Cancel</Button>{/if}
   </form>
 
   <Table label="Shooters list">
     <thead>
-      <tr><th>Name</th><th>Country</th><th>Club</th><th>WAID</th><th>Entries</th><th></th></tr>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Country</th>
+        <th scope="col">Club</th>
+        <th scope="col">WAID</th>
+        <th scope="col">Entries</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
     </thead>
     <tbody>
       {#each shooters as s (s.id)}
-        <tr>
+        <tr class="[content-visibility:auto] [contain-intrinsic-size:auto_none_auto_4rem]">
           <td>
             <div class="flex flex-col items-start gap-1">
               <span class="font-semibold">
@@ -292,8 +357,10 @@
                 variant="secondary"
                 size="sm"
                 aria-expanded={expanded === s.id}
-                onclick={() => toggleMatches(s)}>{entriesLabel(s.entry_count)}</Button
+                onclick={() => toggleMatches(s)}
               >
+                {entriesLabel(s.entry_count)}
+              </Button>
               {#if expanded === s.id}
                 <ul class="m-0 mt-2 list-disc pl-5">
                   {#each matches as m (m.id)}
@@ -311,24 +378,25 @@
             <div class="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onclick={() => edit(s)}>Edit</Button>
               {#if s.archived}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}
-                  >Unarchive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}>
+                  Unarchive
+                </Button>
               {:else}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}
-                  >Archive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}>
+                  Archive
+                </Button>
               {/if}
-              <Button variant="secondary" size="sm" onclick={() => (merging = s)}
-                >Merge into…</Button
-              >
+              <Button variant="secondary" size="sm" onclick={() => (merging = s)}>
+                Merge into…
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
                 aria-disabled={s.entry_count > 0 ? "true" : undefined}
                 onclick={() => (s.entry_count > 0 ? explainBlocked(s) : (pendingDelete = s))}
-                >Delete</Button
               >
+                Delete
+              </Button>
             </div>
           </td>
         </tr>

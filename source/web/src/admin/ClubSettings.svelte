@@ -21,6 +21,10 @@
   let editingRange = $state<number | null>(null);
   let editRangeName = $state("");
   let loaded = $state(false);
+  let savingName = $state(false);
+  let addingRange = $state(false);
+  let renamingRange = $state(false);
+  let uploadingLogo = $state(false);
   const command = new Command(() => Promise.all([loadRanges(), refreshClub()]).then(() => {}));
   let fileInput = $state<HTMLInputElement>();
 
@@ -46,13 +50,19 @@
 
   async function addRange(e: SubmitEvent) {
     e.preventDefault();
-    if (
-      await runRangeAction(
-        () => api.POST("/api/ranges", { body: { name: newRangeName } }),
-        "Range added.",
-      )
-    ) {
-      newRangeName = "";
+    if (addingRange) return;
+    addingRange = true;
+    try {
+      if (
+        await runRangeAction(
+          () => api.POST("/api/ranges", { body: { name: newRangeName } }),
+          "Range added.",
+        )
+      ) {
+        newRangeName = "";
+      }
+    } finally {
+      addingRange = false;
     }
   }
 
@@ -63,14 +73,20 @@
 
   async function renameRange(e: SubmitEvent, range: Range) {
     e.preventDefault();
+    if (renamingRange) return;
     const params = { path: { rangeID: range.id } };
-    if (
-      await runRangeAction(
-        () => api.PUT("/api/ranges/{rangeID}", { params, body: { name: editRangeName } }),
-        "Range renamed.",
-      )
-    ) {
-      editingRange = null;
+    renamingRange = true;
+    try {
+      if (
+        await runRangeAction(
+          () => api.PUT("/api/ranges/{rangeID}", { params, body: { name: editRangeName } }),
+          "Range renamed.",
+        )
+      ) {
+        editingRange = null;
+      }
+    } finally {
+      renamingRange = false;
     }
   }
 
@@ -86,6 +102,7 @@
   }
 
   let pendingDelete = $state<Range | null>(null);
+  let confirmingRemoveLogo = $state(false);
 
   function deleteRange(range: Range) {
     pendingDelete = null;
@@ -130,42 +147,55 @@
 
   async function saveName(e: SubmitEvent) {
     e.preventDefault();
-    if (
-      await runRangeAction(
-        () => api.PUT("/api/club", { body: { name } }),
-        "Club name saved.",
-        refreshClub,
-      )
-    ) {
-      name = club.name;
+    if (savingName) return;
+    savingName = true;
+    try {
+      if (
+        await runRangeAction(
+          () => api.PUT("/api/club", { body: { name } }),
+          "Club name saved.",
+          refreshClub,
+        )
+      ) {
+        name = club.name;
+      }
+    } finally {
+      savingName = false;
     }
   }
 
   async function uploadLogo(e: SubmitEvent) {
     e.preventDefault();
+    if (uploadingLogo) return;
     command.clear();
     const file = fileInput?.files?.[0];
     if (!file) {
       command.fail("Choose a PNG or JPEG file first.");
+      fileInput?.focus();
       return;
     }
-    const response = await fetch("/api/club/logo", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-    if (!response.ok) {
-      command.fail(
-        response.status === 422
-          ? "The logo must be a PNG or JPEG of at most 512 KB and 2048 by 2048 pixels."
-          : `Request failed (${response.status})`,
-      );
-      return;
+    uploadingLogo = true;
+    try {
+      const response = await fetch("/api/club/logo", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!response.ok) {
+        command.fail(
+          response.status === 422
+            ? "The logo must be a PNG or JPEG of at most 512\u00a0KB and 2048 by 2048 pixels."
+            : `Request failed (${response.status})`,
+        );
+        return;
+      }
+      command.notice = "Logo saved.";
+      if (fileInput) fileInput.value = "";
+      await refreshClub();
+    } finally {
+      uploadingLogo = false;
     }
-    command.notice = "Logo saved.";
-    if (fileInput) fileInput.value = "";
-    await refreshClub();
   }
 
   const removeLogo = () =>
@@ -186,9 +216,9 @@
       <h2 id="club-name-heading" class="m-0 text-lg">Club name</h2>
       <form class="flex flex-wrap items-end gap-3" onsubmit={saveName}>
         <Field label="Name" class="min-w-56 flex-1">
-          <Input bind:value={name} maxlength={100} />
+          <Input name="club_name" autocomplete="organization" bind:value={name} maxlength={100} />
         </Field>
-        <Button type="submit">Save name</Button>
+        <Button type="submit" busy={savingName}>Save name</Button>
       </form>
     </section>
 
@@ -240,9 +270,15 @@
                   onsubmit={(e) => renameRange(e, range)}
                 >
                   <Field label="Range name" class="min-w-56 flex-1">
-                    <Input bind:value={editRangeName} maxlength={100} required />
+                    <Input
+                      name="range_name"
+                      autocomplete="off"
+                      bind:value={editRangeName}
+                      maxlength={100}
+                      required
+                    />
                   </Field>
-                  <Button type="submit">Save</Button>
+                  <Button type="submit" busy={renamingRange}>Save</Button>
                   <Button variant="secondary" onclick={() => (editingRange = null)}>Cancel</Button>
                 </form>
               {:else}
@@ -254,30 +290,38 @@
                     variant="secondary"
                     size="sm"
                     onclick={() => startRename(range)}
-                    aria-label={`Rename range ${range.name}`}>Rename</Button
+                    aria-label={`Rename range ${range.name}`}
                   >
+                    Rename
+                  </Button>
                   {#if range.archived}
                     <Button
                       variant="secondary"
                       size="sm"
                       onclick={() => archiveRange(range, false)}
-                      aria-label={`Restore range ${range.name}`}>Restore</Button
+                      aria-label={`Restore range ${range.name}`}
                     >
+                      Restore
+                    </Button>
                   {:else if range.id !== club.defaultRangeId}
                     <Button
                       variant="secondary"
                       size="sm"
                       onclick={() => archiveRange(range, true)}
-                      aria-label={`Archive range ${range.name}`}>Archive</Button
+                      aria-label={`Archive range ${range.name}`}
                     >
+                      Archive
+                    </Button>
                   {/if}
                   {#if range.id !== club.defaultRangeId}
                     <Button
                       variant="danger"
                       size="sm"
                       onclick={() => (pendingDelete = range)}
-                      aria-label={`Delete range ${range.name}`}>Delete</Button
+                      aria-label={`Delete range ${range.name}`}
                     >
+                      Delete
+                    </Button>
                   {/if}
                 </div>
               {/if}
@@ -287,9 +331,15 @@
       {/if}
       <form class="flex flex-wrap items-end gap-3" onsubmit={addRange}>
         <Field label="Range to add" class="min-w-56 flex-1">
-          <Input bind:value={newRangeName} maxlength={100} required />
+          <Input
+            name="new_range_name"
+            autocomplete="off"
+            bind:value={newRangeName}
+            maxlength={100}
+            required
+          />
         </Field>
-        <Button type="submit">Add range</Button>
+        <Button type="submit" busy={addingRange}>Add range</Button>
       </form>
     </section>
 
@@ -300,11 +350,17 @@
       <h2 id="club-logo-heading" class="m-0 text-lg">Club logo</h2>
       {#if club.hasLogo}
         <img
-          class="max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt p-2"
+          class="h-auto w-auto max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt object-contain p-2"
           src={clubLogoUrl(club.version)}
+          width={club.logoWidth || undefined}
+          height={club.logoHeight || undefined}
           alt="Current club logo"
         />
-        <div><Button variant="secondary" onclick={removeLogo}>Remove logo</Button></div>
+        <div>
+          <Button variant="secondary" onclick={() => (confirmingRemoveLogo = true)}>
+            Remove logo
+          </Button>
+        </div>
       {:else}
         <p class="m-0 text-muted">No logo uploaded.</p>
       {/if}
@@ -312,14 +368,17 @@
         <Field label="Logo file" class="min-w-56 flex-1">
           <input
             type="file"
+            name="logo"
             accept="image/png,image/jpeg"
             bind:this={fileInput}
             class="min-h-11 w-full rounded-md border border-border bg-surface px-3 py-2 text-base file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand-tint file:px-3 file:py-1 file:font-semibold file:text-link"
           />
         </Field>
-        <Button type="submit">Upload logo</Button>
+        <Button type="submit" busy={uploadingLogo}>Upload logo</Button>
       </form>
-      <p class="m-0 text-sm text-muted">PNG or JPEG, at most 512 KB and 2048 by 2048 pixels.</p>
+      <p class="m-0 text-sm text-muted">
+        PNG or JPEG, at most 512&nbsp;KB and 2048 by 2048 pixels.
+      </p>
     </section>
   {/if}
 </div>
@@ -327,10 +386,23 @@
 {#if pendingDelete}
   {@const target = pendingDelete}
   <ConfirmDialog
-    title={`Delete range "${target.name}"?`}
+    title={`Delete range “${target.name}”?`}
     description="This permanently removes the range."
     confirmLabel="Delete"
     onconfirm={async () => void (await deleteRange(target))}
     oncancel={() => (pendingDelete = null)}
+  />
+{/if}
+
+{#if confirmingRemoveLogo}
+  <ConfirmDialog
+    title="Remove club logo?"
+    description="This permanently deletes the club logo from results, PDFs and scorecards."
+    confirmLabel="Remove logo"
+    onconfirm={async () => {
+      confirmingRemoveLogo = false;
+      await removeLogo();
+    }}
+    oncancel={() => (confirmingRemoveLogo = false)}
   />
 {/if}

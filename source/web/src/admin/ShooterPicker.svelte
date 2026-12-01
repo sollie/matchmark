@@ -141,8 +141,10 @@
   <Field {label} {error}>
     <Input
       type="text"
+      name="shooter"
       role="combobox"
       autocomplete="off"
+      spellcheck={false}
       aria-expanded={open}
       aria-controls={listId}
       aria-autocomplete="list"
@@ -162,7 +164,7 @@
     aria-label={label}
     hidden={!open}
     {@attach listHandlers}
-    class="absolute inset-x-0 z-10 m-0 max-h-64 list-none overflow-y-auto rounded-md border border-border bg-surface p-0 text-fg shadow-overlay"
+    class="absolute inset-x-0 z-10 m-0 max-h-64 list-none overflow-y-auto overscroll-contain rounded-md border border-border bg-surface p-0 text-fg shadow-overlay"
   >
     {#each visible as s, i (s.id)}
       <li

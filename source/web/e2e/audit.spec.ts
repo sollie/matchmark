@@ -62,4 +62,51 @@ test.describe("audit log", () => {
     await expect(page.getByText("Only admins can read the audit log.")).toBeVisible();
     expect((await page.request.get("/api/audit-log")).status()).toBe(403);
   });
+
+  test("syncs filters and pagination with URL query parameters across reload and Back/Forward", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    await Promise.all(
+      Array.from({ length: 26 }, (_, i) =>
+        createMatch(admin, { name: uniqueName(`AuditPage${i}`) }),
+      ),
+    );
+
+    await openAccountLink(page, "Audit log");
+    await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+
+    await page.getByLabel("User").fill("e2e-admin");
+    await page.getByLabel("Action").fill("match.create");
+    await page.getByLabel("From").fill("2020-01-01");
+    await page.getByLabel("To").fill("2099-12-31");
+    await page.getByRole("button", { name: "Filter" }).click();
+
+    await expect(page).toHaveURL(/user=e2e-admin/);
+    await expect(page).toHaveURL(/action=match\.create/);
+    await expect(page).toHaveURL(/from=2020-01-01/);
+    await expect(page).toHaveURL(/to=2099-12-31/);
+    await expect(page.getByText(/^Page 1 of \d+/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByText(/^Page 2 of \d+/)).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByLabel("User")).toHaveValue("e2e-admin");
+    await expect(page.getByLabel("Action")).toHaveValue("match.create");
+    await expect(page.getByLabel("From")).toHaveValue("2020-01-01");
+    await expect(page.getByLabel("To")).toHaveValue("2099-12-31");
+    await expect(page.getByText(/^Page 2 of \d+/)).toBeVisible();
+
+    await page.goBack();
+    await expect(page).not.toHaveURL(/page=2/);
+    await expect(page).toHaveURL(/action=match\.create/);
+    await expect(page.getByText(/^Page 1 of \d+/)).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByText(/^Page 2 of \d+/)).toBeVisible();
+  });
 });

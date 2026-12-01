@@ -9,6 +9,10 @@ test.describe("competitions", () => {
 
     await page.getByRole("button", { name: "New competition" }).click();
     const form = page.getByRole("form", { name: "New competition" });
+    await expect(form.getByLabel("Start date")).toHaveAttribute("type", "date");
+    await expect(form.getByLabel("End date")).toHaveAttribute("type", "date");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form.getByLabel("Competition name")).toBeFocused();
     await form.getByLabel("Competition name").fill(competition);
     await form.getByLabel("Start date").fill("2026-10-19");
     await form.getByLabel("End date").fill("2026-10-20");

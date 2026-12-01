@@ -1,4 +1,25 @@
-import { expect, test } from "./helpers";
+import { createMatch, expect, openMatch, test } from "./helpers";
+
+test.describe("skip to main content", () => {
+  for (const path of ["/", "/admin", "/score"]) {
+    test(`tabbing from top of ${path} focuses the skip link and jumps to main`, async ({
+      page,
+      adminPage,
+    }) => {
+      void adminPage;
+      await page.goto(path);
+      await expect(page.locator("main").first()).toBeVisible();
+      await page.keyboard.press("Tab");
+      const skip = page.getByRole("link", { name: "Skip to main content" });
+      await expect(skip).toBeFocused();
+      await expect(skip).toBeVisible();
+      const box = await skip.boundingBox();
+      expect(box && box.width > 10 && box.height > 10).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("main").first()).toBeFocused();
+    });
+  }
+});
 
 test.describe("overlay accessibility", () => {
   test.beforeEach(async ({ page, adminPage }) => {
@@ -42,5 +63,78 @@ test.describe("overlay accessibility", () => {
       getComputedStyle(el.previousElementSibling!).animationName,
     ]);
     expect(names).toEqual(["none", "none"]);
+  });
+});
+
+test.describe("global ergonomics and transitions", () => {
+  test("interactive controls, headings, root overscroll, and button transitions are configured", async ({
+    adminPage: page,
+  }) => {
+    await page.goto("/admin");
+    const heading = page.getByRole("heading", { name: "Matches" });
+    await expect(heading).toBeVisible();
+    const button = page.getByRole("button", { name: "Create match" });
+    await expect(button).toBeVisible();
+
+    const rootOverscroll = await page.evaluate(
+      () => getComputedStyle(document.documentElement).overscrollBehavior,
+    );
+    const headingScrollMarginTop = await heading.evaluate((el) =>
+      parseFloat(getComputedStyle(el).scrollMarginTop),
+    );
+    const buttonStyles = await button.evaluate((el) => ({
+      touchAction: getComputedStyle(el).touchAction,
+      tapHighlight: getComputedStyle(el).getPropertyValue("-webkit-tap-highlight-color"),
+      transitionProperty: getComputedStyle(el).transitionProperty,
+    }));
+
+    expect(rootOverscroll).toBe("none");
+    expect(headingScrollMarginTop).toBeGreaterThanOrEqual(48);
+    expect(buttonStyles.touchAction).toBe("manipulation");
+    expect(buttonStyles.tapHighlight).toBe("rgba(0, 0, 0, 0)");
+    expect(buttonStyles.transitionProperty).toContain("background-color");
+    expect(buttonStyles.transitionProperty).toContain("scale");
+  });
+
+  test("dialogs, drawers, select popups, and the shooter picker contain scroll chaining", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/admin");
+    await page
+      .getByRole("navigation", { name: "Admin tabs" })
+      .getByRole("button", { name: "More" })
+      .click();
+    const drawer = page.getByRole("dialog", { name: "More" });
+    await expect(drawer).toBeVisible();
+    expect(await drawer.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe("contain");
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const courseSelect = page.getByLabel("Course of fire");
+    await courseSelect.click();
+    const selectList = page.getByRole("listbox").first();
+    await expect(selectList).toBeVisible();
+    expect(await selectList.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe(
+      "contain",
+    );
+    await page.keyboard.press("Escape");
+
+    const match = await createMatch(admin);
+    await openMatch(page, match.id);
+    const shooterInput = page.getByRole("combobox", { name: "Shooter" });
+    await shooterInput.click();
+    const pickerList = page.getByRole("listbox", { name: "Shooter" });
+    await expect(pickerList).toBeVisible();
+    expect(await pickerList.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe(
+      "contain",
+    );
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Delete match" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete match" });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe("contain");
   });
 });

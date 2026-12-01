@@ -2,9 +2,9 @@ import type { APIRequestContext } from "@playwright/test";
 import {
   createMatch,
   createPairing,
+  entryCard,
   expect,
   openMatch,
-  row,
   section,
   seedEntry,
   setCounts,
@@ -124,7 +124,7 @@ test.describe("pairing and scorer device", () => {
       await expect(scorer.getByText("Segment locked", { exact: true })).toBeVisible();
 
       await openMatch(page, match.id);
-      const segment = row(page, entries[1].shooter.last_name)
+      const segment = entryCard(page, entries[1].shooter.last_name)
         .getByRole("group", { name: /^Lane \d+ / })
         .first();
       await expect(segment.getByText("Awaiting acceptance", { exact: true })).toBeVisible();
@@ -150,19 +150,19 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByLabel("10 count", { exact: true })).toHaveCount(0);
 
     await openMatch(page, match.id);
-    const badge = row(section(page, "Entries and progress"), entries[1].shooter.last_name)
+    const badge = entryCard(section(page, "Entries and progress"), entries[1].shooter.last_name)
       .getByText("Awaiting acceptance", { exact: true })
       .first();
     await expect(badge).toBeVisible();
     await expect(
-      row(section(page, "Entries and progress"), entries[1].shooter.last_name).getByTitle(
+      entryCard(section(page, "Entries and progress"), entries[1].shooter.last_name).getByTitle(
         `Scored by lane 1 ${entries[0].shooter.first_name} ${entries[0].shooter.last_name}`,
       ),
     ).toBeVisible();
 
     await page.getByRole("button", { name: `Lane ${entries[1].lane} segment 1: Accept` }).click();
     await expect(
-      row(page, entries[1].shooter.last_name).getByText("Accepted", { exact: true }).first(),
+      entryCard(page, entries[1].shooter.last_name).getByText("Accepted", { exact: true }).first(),
     ).toBeVisible();
     await expect(badge).toHaveCount(0);
   });
@@ -175,9 +175,12 @@ test.describe("pairing and scorer device", () => {
     const { match, entries } = await seedActive(admin, [1, 2]);
     const pairing = await createPairing(admin, match.id, 1);
     await openMatch(page, match.id);
-    const lockedBadge = row(page, entries[1].shooter.last_name).getByText("Awaiting acceptance", {
-      exact: true,
-    });
+    const lockedBadge = entryCard(page, entries[1].shooter.last_name).getByText(
+      "Awaiting acceptance",
+      {
+        exact: true,
+      },
+    );
     await expect(lockedBadge).toHaveCount(0);
 
     const scorer = await openDevice(pairing.token);
@@ -210,6 +213,19 @@ test.describe("pairing and scorer device", () => {
       .filter({ hasText: "paired" })
       .getByRole("button", { name: "Revoke" })
       .click();
+    const revokeDialog = page.getByRole("dialog");
+    await expect(revokeDialog).toBeVisible();
+    await revokeDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(revokeDialog).toHaveCount(0);
+    await expect(pairings.getByText("paired", { exact: true })).toBeVisible();
+
+    await pairings
+      .getByRole("row")
+      .filter({ hasText: "paired" })
+      .getByRole("button", { name: "Revoke" })
+      .click();
+    await expect(revokeDialog).toBeVisible();
+    await revokeDialog.getByRole("button", { name: "Revoke" }).click();
     await expect(pairings.getByText("revoked", { exact: true })).toBeVisible();
 
     await expect(
@@ -246,6 +262,16 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
 
     await scorer.getByRole("button", { name: "Unpair device" }).click();
+    const unpairDialog = scorer.getByRole("dialog");
+    await expect(unpairDialog).toBeVisible();
+    await expect(unpairDialog).not.toContainText(/unsaved/i);
+    await unpairDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(unpairDialog).toHaveCount(0);
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+
+    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    await expect(unpairDialog).toBeVisible();
+    await unpairDialog.getByRole("button", { name: "Unpair device" }).click();
     await expect(
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();
@@ -256,6 +282,58 @@ test.describe("pairing and scorer device", () => {
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();
     await expect(scorer.getByRole("heading", { name: /Scoring lane/ })).toHaveCount(0);
+  });
+
+  test("unpairing with unsaved counts warns and beforeunload guards unsaved counts", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const pairing = await createPairing(admin, match.id, 1);
+    const scorer = await openDevice(pairing.token);
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+
+    await scorer.getByRole("button", { name: "Increase 10", exact: true }).click();
+    await expect(scorer.getByLabel("10 count", { exact: true })).toHaveValue("1");
+
+    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    const unpairDialog = scorer.getByRole("dialog");
+    await expect(unpairDialog).toBeVisible();
+    await expect(unpairDialog).toContainText(/unsaved/i);
+    await unpairDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(unpairDialog).toHaveCount(0);
+    await expect(scorer.getByLabel("10 count", { exact: true })).toHaveValue("1");
+
+    const beforeUnloadDialog = scorer.waitForEvent("dialog");
+    const reloadTrigger = scorer.evaluate(() => window.location.reload());
+    const dialog = await beforeUnloadDialog;
+    expect(dialog.type()).toBe("beforeunload");
+    await dialog.dismiss();
+    await reloadTrigger;
+    await expect(scorer.getByLabel("10 count", { exact: true })).toHaveValue("1");
+
+    let unexpectedBeforeUnload = false;
+    const onDialog = async (d: { type(): string; dismiss(): Promise<void> }) => {
+      if (d.type() === "beforeunload") {
+        unexpectedBeforeUnload = true;
+        await d.dismiss();
+      }
+    };
+    scorer.on("dialog", onDialog);
+
+    await scorer.getByRole("button", { name: "Decrease 10", exact: true }).click();
+    await expect(scorer.getByLabel("10 count", { exact: true })).toHaveValue("0");
+    await scorer.reload();
+    expect(unexpectedBeforeUnload).toBe(false);
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+
+    await scorer.getByLabel("10 count", { exact: true }).fill("24");
+    await scorer.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(scorer.locator("#save-status")).toHaveText("Saved ✓");
+    await scorer.reload();
+    expect(unexpectedBeforeUnload).toBe(false);
+    await expect(scorer.getByLabel("10 count", { exact: true })).toHaveValue("24");
+    scorer.off("dialog", onDialog);
   });
 
   test("with one manned lane the device needs admin scoring and the admin can score it", async ({
@@ -269,7 +347,7 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByRole("alert")).toHaveText("admin scoring required");
 
     await openMatch(page, match.id);
-    const entryRow = row(page, entries[0].shooter.last_name);
+    const entryRow = entryCard(page, entries[0].shooter.last_name);
     await page.getByRole("button", { name: `Lane ${entries[0].lane} segment 1: Edit` }).click();
     await page.getByLabel("10", { exact: true }).fill("24");
     await expect(page.getByText("✓ Shots match")).toBeVisible();
@@ -345,5 +423,25 @@ test.describe("pairing and scorer device", () => {
     await expect(lane1.getByText("24 hits, 0 X")).toBeVisible();
     await lane1.getByRole("button", { name: "Accept" }).click();
     await expect(lane1.getByText("Result accepted", { exact: true })).toBeVisible();
+  });
+
+  test("the scorer scroll container has bottom scroll padding matching the sticky bar", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const pairing = await createPairing(admin, match.id, 1);
+    const scorer = await openDevice(pairing.token);
+    await scorer.setViewportSize({ width: 393, height: 659 });
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+
+    const { scrollPaddingBottom, summaryHeight } = await scorer.evaluate(() => ({
+      scrollPaddingBottom: parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingBottom,
+      ),
+      summaryHeight: document.querySelector(".summary")?.getBoundingClientRect().height ?? 0,
+    }));
+    expect(summaryHeight).toBeGreaterThan(0);
+    expect(scrollPaddingBottom).toBeGreaterThanOrEqual(summaryHeight);
   });
 });

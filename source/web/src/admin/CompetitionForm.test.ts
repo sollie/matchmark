@@ -21,27 +21,62 @@ const writes = (calls: ReturnType<typeof setup>["calls"]) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("CompetitionForm", () => {
-  it("explains a missing name and saves nothing", async () => {
+  it("explains a missing name, focuses it, and saves nothing", async () => {
     const { calls, saved, user } = setup();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Enter a competition name.");
-    expect(screen.getByLabelText("Competition name").getAttribute("aria-invalid")).toBe("true");
+    const nameInput = screen.getByLabelText("Competition name");
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(nameInput);
     expect(writes(calls)).toHaveLength(0);
     expect(saved).not.toHaveBeenCalled();
   });
 
-  it("rejects an end date before the start date", async () => {
+  it("uses native date inputs and rejects an end date before the start date", async () => {
     const { calls, user } = setup();
+    const startInput = screen.getByLabelText("Start date") as HTMLInputElement;
+    const endInput = screen.getByLabelText("End date") as HTMLInputElement;
+    expect(startInput.type).toBe("date");
+    expect(endInput.type).toBe("date");
+    expect(startInput.name).toBe("start_date");
+    expect(endInput.name).toBe("end_date");
     await user.type(screen.getByLabelText("Competition name"), "Spring");
-    await user.clear(screen.getByLabelText("Start date"));
-    await user.type(screen.getByLabelText("Start date"), "2026-03-02");
-    await user.clear(screen.getByLabelText("End date"));
-    await user.type(screen.getByLabelText("End date"), "2026-03-01");
+    await user.clear(startInput);
+    await user.type(startInput, "2026-03-02");
+    await user.clear(endInput);
+    await user.type(endInput, "2026-03-01");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "End date must not be before the start date.",
     );
+    expect(document.activeElement).toBe(endInput);
     expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("shows a busy state and prevents duplicate submits while saving", async () => {
+    let resolveSave!: () => void;
+    const calls = stubFetch((call) => {
+      if (call.path === "/api/ranges") return { body: { ranges: [] } };
+      if (call.path === "/api/officials/candidates") return { body: { candidates: [] } };
+      if (call.method === "POST" && call.path === "/api/competitions") {
+        return new Promise((resolve) => {
+          resolveSave = () => resolve({ status: 201, body: { id: 1 } });
+        });
+      }
+      return undefined;
+    });
+    const saved = vi.fn();
+    render(CompetitionForm, { saved, cancel: vi.fn() });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Competition name"), "Spring");
+    const submit = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    await user.click(submit);
+    expect(submit.disabled).toBe(true);
+    expect(submit.getAttribute("aria-busy")).toBe("true");
+    await user.click(submit);
+    expect(writes(calls)).toHaveLength(1);
+    resolveSave();
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
   });
 
   it("saves a valid competition", async () => {

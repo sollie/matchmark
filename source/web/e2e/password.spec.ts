@@ -18,6 +18,7 @@ test.describe("change password", () => {
     expect((await other.get("/api/shooters")).status()).toBe(200);
 
     await openAccountLink(page, "Change password");
+    await expect(page.getByRole("main")).toHaveCount(1);
     await page.getByLabel("Current password", { exact: true }).fill("not-the-current-password");
     await page.getByLabel("New password", { exact: true }).fill(changedPassword);
     await page.getByLabel("Confirm new password", { exact: true }).fill(changedPassword);
@@ -32,7 +33,9 @@ test.describe("change password", () => {
     expect((await other.get("/api/shooters")).status()).toBe(401);
     await other.dispose();
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    const continueLink = page.getByRole("link", { name: "Continue" });
+    await expect(continueLink).toHaveAttribute("href", "/admin");
+    await continueLink.click();
     await openAccountLink(page, "Change password");
     await page.getByLabel("Current password", { exact: true }).fill(changedPassword);
     await page.getByLabel("New password", { exact: true }).fill(adminPassword);
@@ -68,11 +71,11 @@ test.describe("change password", () => {
     await next.fill("short-one");
     await expect(page.getByText("9 / 16 characters")).toBeVisible();
     await next.fill("a-long-enough-password");
-    await expect(page.getByText("✓ 16 characters or more")).toBeVisible();
+    await expect(page.getByText("16 characters or more")).toBeVisible();
 
     await confirm.fill("a-long");
     await expect(page.getByText("Passwords do not match")).toBeVisible();
     await confirm.fill("a-long-enough-password");
-    await expect(page.getByText("✓ Passwords match")).toBeVisible();
+    await expect(page.getByText("Passwords match")).toBeVisible();
   });
 });

@@ -26,7 +26,25 @@ type ClubLogo = repository.ClubLogo
 
 func (s *Service) GetClub(ctx context.Context) (ClubSettings, error) {
 	c, err := s.repo.GetClub(ctx)
-	return c, mapRepoErr(err)
+	if err != nil {
+		return ClubSettings{}, mapRepoErr(err)
+	}
+	if c.HasLogo && (c.LogoWidth == 0 || c.LogoHeight == 0) {
+		logo, err := s.repo.GetClubLogo(ctx)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return ClubSettings{}, mapRepoErr(err)
+		}
+		if err == nil {
+			if w, h, err := validateLogo(logo.ContentType, logo.Data); err == nil {
+				if err := s.repo.SetClubLogoDimensions(ctx, w, h); err != nil {
+					return ClubSettings{}, mapRepoErr(err)
+				}
+				c.LogoWidth = w
+				c.LogoHeight = h
+			}
+		}
+	}
+	return c, nil
 }
 
 func (s *Service) clubBranding(ctx context.Context) (string, ClubLogo, error) {
@@ -109,10 +127,11 @@ func (s *Service) SetClubLogo(ctx context.Context, contentType string, data []by
 	if len(data) == 0 || len(data) > MaxLogoBytes {
 		return ErrInvalid
 	}
-	if err := validateLogo(contentType, data); err != nil {
+	w, h, err := validateLogo(contentType, data)
+	if err != nil {
 		return err
 	}
-	if err := s.repo.SetClubLogo(ctx, ClubLogo{Data: data, ContentType: contentType}); err != nil {
+	if err := s.repo.SetClubLogo(ctx, ClubLogo{Data: data, ContentType: contentType, Width: w, Height: h}); err != nil {
 		return mapRepoErr(err)
 	}
 	s.changes.Record(ctx, Change{Audit: AuditEvent{Action: "club.logo.set", Target: "club", Details: contentType}})
@@ -127,7 +146,7 @@ func (s *Service) DeleteClubLogo(ctx context.Context) error {
 	return nil
 }
 
-func validateLogo(contentType string, data []byte) error {
+func validateLogo(contentType string, data []byte) (int, int, error) {
 	var decodeConfig func() (image.Config, error)
 	switch contentType {
 	case "image/png":
@@ -135,11 +154,11 @@ func validateLogo(contentType string, data []byte) error {
 	case "image/jpeg":
 		decodeConfig = func() (image.Config, error) { return jpeg.DecodeConfig(bytes.NewReader(data)) }
 	default:
-		return ErrInvalid
+		return 0, 0, ErrInvalid
 	}
 	cfg, err := decodeConfig()
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > MaxLogoDimension || cfg.Height > MaxLogoDimension {
-		return ErrInvalid
+		return 0, 0, ErrInvalid
 	}
-	return nil
+	return cfg.Width, cfg.Height, nil
 }

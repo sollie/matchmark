@@ -43,11 +43,11 @@
 </script>
 
 {#if !admin.checked}
-  <main class="p-4"><LoadingState /></main>
+  <main id="main-content" tabindex="-1" class="p-4"><LoadingState /></main>
 {:else if !admin.authed}
   <Login />
 {:else if admin.mustChangePassword}
-  <ChangePassword forced />
+  <main id="main-content" tabindex="-1" class="p-4"><ChangePassword forced /></main>
 {:else}
   <div class="min-[820px]:flex">
     <div class="hidden w-60 shrink-0 border-r border-border bg-surface min-[820px]:block">
@@ -62,23 +62,26 @@
       aria-label="Admin tabs"
       class="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] min-[820px]:hidden"
     >
-      <a href="/admin" class={tab} aria-current={activeSection === "matches" ? "page" : undefined}
-        ><Calendar class="size-5" aria-hidden="true" />Matches</a
-      >
+      <a href="/admin" class={tab} aria-current={activeSection === "matches" ? "page" : undefined}>
+        <Calendar class="size-5" aria-hidden="true" />Matches
+      </a>
       <a
         href="/admin/shooters"
         class={tab}
         aria-current={activeSection === "shooters" ? "page" : undefined}
-        ><Target class="size-5" aria-hidden="true" />Shooters</a
       >
-      <button type="button" class={tab} aria-haspopup="dialog" onclick={() => (moreOpen = true)}
-        ><Ellipsis class="size-5" aria-hidden="true" />More</button
-      >
+        <Target class="size-5" aria-hidden="true" />Shooters
+      </a>
+      <button type="button" class={tab} aria-haspopup="dialog" onclick={() => (moreOpen = true)}>
+        <Ellipsis class="size-5" aria-hidden="true" />More
+      </button>
     </nav>
     <Drawer bind:open={moreOpen} title="More">
       <div class="flex flex-col gap-1"><AdminNav group="more" /></div>
     </Drawer>
     <main
+      id="main-content"
+      tabindex="-1"
       class="mx-auto w-full min-w-0 max-w-6xl flex-1 p-4 pb-20 min-[820px]:p-6 min-[820px]:pb-6"
     >
       {#if router.path === "/admin" || router.path === "/admin/matches"}

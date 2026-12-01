@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { parsePositiveIntParam, router, updateQuery } from "../lib/router.svelte";
   import Button from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -21,42 +21,89 @@
   let from = $state("");
   let to = $state("");
   let error = $state("");
+  let loading = $state(false);
+  let loadId = 0;
 
   const pages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 
-  async function load() {
+  function readQuery(search: string) {
+    const params = new URLSearchParams(search);
+    return {
+      page: parsePositiveIntParam(params.get("page")) ?? 1,
+      user: params.get("user") ?? "",
+      action: params.get("action") ?? "",
+      from: params.get("from") ?? "",
+      to: params.get("to") ?? "",
+    };
+  }
+
+  async function load(filters: {
+    page: number;
+    user: string;
+    action: string;
+    from: string;
+    to: string;
+  }) {
+    const id = ++loadId;
     error = "";
-    const result = await api.GET("/api/audit-log", {
-      params: {
-        query: {
-          page,
-          page_size: pageSize,
-          user: user.trim() || undefined,
-          action: action.trim() || undefined,
-          from: from || undefined,
-          to: to || undefined,
+    loading = true;
+    try {
+      const result = await api.GET("/api/audit-log", {
+        params: {
+          query: {
+            page: filters.page,
+            page_size: pageSize,
+            user: filters.user.trim() || undefined,
+            action: filters.action.trim() || undefined,
+            from: filters.from || undefined,
+            to: filters.to || undefined,
+          },
         },
-      },
-    });
-    if (result.data) {
-      entries = result.data.entries;
-      total = result.data.total;
-    } else {
-      error = failure(result);
+      });
+      if (id !== loadId) return;
+      if (result.data) {
+        entries = result.data.entries;
+        total = result.data.total;
+      } else {
+        error = failure(result);
+      }
+    } finally {
+      if (id === loadId) loading = false;
     }
   }
 
-  onMount(load);
+  $effect(() => {
+    const next = readQuery(router.search);
+    page = next.page;
+    user = next.user;
+    action = next.action;
+    from = next.from;
+    to = next.to;
+    void load(next);
+  });
 
   function search(e: SubmitEvent) {
     e.preventDefault();
-    page = 1;
-    return load();
+    const nextUser = user.trim();
+    const nextAction = action.trim();
+    const before = router.search;
+    updateQuery(
+      {
+        page: null,
+        user: nextUser || null,
+        action: nextAction || null,
+        from: from || null,
+        to: to || null,
+      },
+      { push: true },
+    );
+    if (router.search === before) {
+      void load({ page: 1, user: nextUser, action: nextAction, from, to });
+    }
   }
 
   function go(next: number) {
-    page = next;
-    return load();
+    updateQuery({ page: next > 1 ? next : null }, { push: true });
   }
 </script>
 
@@ -69,13 +116,30 @@
     onsubmit={search}
     aria-label="Audit log filter"
   >
-    <Field label="User"><Input bind:value={user} autocomplete="off" /></Field>
-    <Field label="Action">
-      <Input bind:value={action} placeholder="e.g. segment.lock" autocomplete="off" />
+    <Field label="User">
+      <Input
+        name="user"
+        bind:value={user}
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck={false}
+      />
     </Field>
-    <Field label="From"><Input type="date" bind:value={from} /></Field>
-    <Field label="To"><Input type="date" bind:value={to} /></Field>
-    <Button type="submit">Filter</Button>
+    <Field label="Action">
+      <Input
+        name="action"
+        bind:value={action}
+        placeholder="e.g. segment.lock…"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck={false}
+      />
+    </Field>
+    <Field label="From"><Input type="date" name="from" bind:value={from} /></Field>
+    <Field label="To"><Input type="date" name="to" bind:value={to} /></Field>
+    <Button type="submit" busy={loading}>Filter</Button>
   </form>
   <p class="m-0 text-sm text-muted">
     Entries are kept forever and cannot be edited or deleted. Dates are UTC.
@@ -93,7 +157,7 @@
           <td class="font-mono text-sm">{e.action}</td>
           <td>{e.target}</td>
           <td>{e.details}</td>
-          <td class="font-mono text-sm">{e.ip}</td>
+          <td class="font-mono text-sm" translate="no">{e.ip}</td>
         </tr>
       {:else}
         <tr><td colspan="6" class="text-muted">No entries match.</td></tr>

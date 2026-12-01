@@ -3114,7 +3114,7 @@ components:
           format: date-time
     Club:
       type: object
-      required: [name, palette, has_logo, version, unclassified_class, default_range_id]
+      required: [name, palette, has_logo, logo_width, logo_height, version, unclassified_class, default_range_id]
       properties:
         default_range_id:
           type: integer
@@ -3133,6 +3133,12 @@ components:
           description: Palette id; matchmark by default
         has_logo:
           type: boolean
+        logo_width:
+          type: integer
+          description: Intrinsic logo width in pixels; 0 when no logo is set
+        logo_height:
+          type: integer
+          description: Intrinsic logo height in pixels; 0 when no logo is set
         version:
           type: integer
           format: int64
@@ -3855,12 +3861,18 @@ components:
           type: boolean
     ScorecardSummary:
       type: object
-      required: [shooter, lane, scorers]
+      required: [shooter, lane, image_width, image_height, scorers]
       properties:
         shooter:
           type: string
         lane:
           type: integer
+        image_width:
+          type: integer
+          description: Intrinsic PNG width in pixels
+        image_height:
+          type: integer
+          description: Intrinsic PNG height in pixels
         scorers:
           type: array
           description: One item per accepted segment; Range admin when the admin scored the segment

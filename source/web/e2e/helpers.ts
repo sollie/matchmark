@@ -312,6 +312,13 @@ export function row(page: Page | Locator, text: string | RegExp): Locator {
   return page.getByRole("row").filter({ hasText: text });
 }
 
+export function entryCard(page: Page | Locator, text: string | RegExp): Locator {
+  return page
+    .getByRole("list", { name: "Entries" })
+    .getByRole("listitem")
+    .filter({ hasText: text });
+}
+
 export function section(page: Page, heading: string | RegExp): Locator {
   return page.locator("section").filter({ has: page.getByRole("heading", { name: heading }) });
 }

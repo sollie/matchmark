@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
   import { Command } from "../lib/command.svelte";
@@ -7,7 +7,7 @@
   import { statusTone } from "../lib/domain";
   import { courseLabel, is1500, loadRulebook, rulebook } from "../lib/rulebook.svelte";
   import { localDate } from "../lib/datetime";
-  import { dateError, dateRangeError, requiredError } from "../lib/formErrors";
+  import { dateError, dateRangeError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import Badge from "../lib/ui/Badge.svelte";
   import Button, { buttonVariants } from "../lib/ui/Button.svelte";
   import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
@@ -56,6 +56,7 @@
   let rangeOfficerWaids = $state<string[]>([]);
   const command = new Command(load);
   let submitted = $state(false);
+  let creating = $state(false);
 
   const creatingNew = $derived(competitionChoice === newCompetition);
   const nameError = $derived(submitted ? requiredError(name, "a match name") : "");
@@ -109,6 +110,8 @@
 
   async function create(e: SubmitEvent) {
     e.preventDefault();
+    if (creating) return;
+    const form = e.currentTarget as HTMLFormElement;
     command.clear();
     submitted = true;
     if (
@@ -119,8 +122,11 @@
           dateError(compStart) ||
           dateError(compEnd) ||
           dateRangeError(compStart, compEnd)))
-    )
+    ) {
+      await tick();
+      focusFirstInvalid(form);
       return;
+    }
     const body: components["schemas"]["MatchInput"] = {
       name: name.trim(),
       date: date.trim(),
@@ -137,9 +143,14 @@
     } else if (competitionChoice !== sameDay) {
       body.competition_id = Number(competitionChoice);
     }
-    const result = await api.POST("/api/matches", { body });
-    if (result.data) navigate(`/admin/matches/${result.data.id}`);
-    else command.fail(failure(result));
+    creating = true;
+    try {
+      const result = await api.POST("/api/matches", { body });
+      if (result.data) navigate(`/admin/matches/${result.data.id}`);
+      else command.fail(failure(result));
+    } finally {
+      creating = false;
+    }
   }
 </script>
 
@@ -155,13 +166,19 @@
   >
     <div class="grid gap-4 sm:grid-cols-2">
       <Field label="Name" error={nameError} class="sm:col-span-2">
-        <Input bind:value={name} maxlength={128} aria-invalid={nameError ? true : undefined} />
+        <Input
+          name="name"
+          autocomplete="off"
+          bind:value={name}
+          maxlength={128}
+          aria-invalid={nameError ? true : undefined}
+        />
       </Field>
       <Field label="Date" error={dateIssue}>
         <Input
+          type="date"
+          name="date"
           bind:value={date}
-          placeholder="YYYY-MM-DD"
-          inputmode="numeric"
           aria-invalid={dateIssue ? true : undefined}
         />
       </Field>
@@ -189,6 +206,8 @@
       {#if creatingNew}
         <Field label="Competition name" error={compNameError} class="sm:col-span-2">
           <Input
+            name="competition_name"
+            autocomplete="off"
             bind:value={compName}
             maxlength={128}
             aria-invalid={compNameError ? true : undefined}
@@ -196,17 +215,17 @@
         </Field>
         <Field label="Start date" error={compStartError}>
           <Input
+            type="date"
+            name="competition_start_date"
             bind:value={compStart}
-            placeholder="YYYY-MM-DD"
-            inputmode="numeric"
             aria-invalid={compStartError ? true : undefined}
           />
         </Field>
         <Field label="End date" error={compEndError}>
           <Input
+            type="date"
+            name="competition_end_date"
             bind:value={compEnd}
-            placeholder="YYYY-MM-DD"
-            inputmode="numeric"
             aria-invalid={compEndError ? true : undefined}
           />
         </Field>
@@ -215,15 +234,15 @@
     <p class="m-0 text-sm text-muted">Leave a role empty to use the competition's officials.</p>
     <OfficialsInput role="Referee" bind:waids={refereeWaids} />
     <OfficialsInput role="Range officer" bind:waids={rangeOfficerWaids} />
-    <div><Button type="submit">Create match</Button></div>
+    <div><Button type="submit" busy={creating}>Create match</Button></div>
   </form>
 
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 class="m-0 text-lg">Competitions</h2>
     {#if !creatingCompetition}
-      <Button variant="secondary" onclick={() => (creatingCompetition = true)}
-        >New competition</Button
-      >
+      <Button variant="secondary" onclick={() => (creatingCompetition = true)}>
+        New competition
+      </Button>
     {/if}
   </div>
   {#if creatingCompetition}
@@ -237,11 +256,11 @@
     >
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h3 class="m-0 text-lg">{comp.name}</h3>
-        <span class="text-muted"
-          >{comp.start_date === comp.end_date
+        <span class="text-muted">
+          {comp.start_date === comp.end_date
             ? comp.start_date
-            : `${comp.start_date} – ${comp.end_date}`}</span
-        >
+            : `${comp.start_date} – ${comp.end_date}`}
+        </span>
         {#if comp.range_name}<span class="text-muted">{comp.range_name}</span>{/if}
       </div>
       <div class="flex flex-wrap gap-2">
@@ -249,8 +268,10 @@
           variant="secondary"
           size="sm"
           onclick={() => (editingCompetition = comp.id)}
-          aria-label={`Edit competition ${comp.name}`}>Edit</Button
+          aria-label={`Edit competition ${comp.name}`}
         >
+          Edit
+        </Button>
         {#if inComp.length > 0}
           {#each downloadFormats as f (f.format)}
             <a
@@ -259,8 +280,9 @@
               download
               title={f.title}
               aria-label={`${f.title} for ${comp.name}`}
-              ><Download class="size-4" aria-hidden="true" />{f.label}</a
             >
+              <Download class="size-4" aria-hidden="true" />{f.label}
+            </a>
           {/each}
         {/if}
         {#if hasFinished1500}
@@ -270,16 +292,19 @@
             download
             title="Combined 1500 workbook (.xlsx)"
             aria-label={`Combined 1500 workbook (.xlsx) for ${comp.name}`}
-            ><Download class="size-4" aria-hidden="true" />1500 XLSX</a
           >
+            <Download class="size-4" aria-hidden="true" />1500 XLSX
+          </a>
         {/if}
         {#if inComp.length === 0}
           <Button
             variant="danger"
             size="sm"
             onclick={() => (deletingCompetition = comp)}
-            aria-label={`Delete competition ${comp.name}`}>Delete</Button
+            aria-label={`Delete competition ${comp.name}`}
           >
+            Delete
+          </Button>
         {/if}
       </div>
       {#if hasFinished1500 && open1500.length > 0}
@@ -303,9 +328,9 @@
         <tbody>
           {#each inComp as c (c.id)}
             <tr>
-              <td
-                ><a class="font-semibold text-link" href={`/admin/matches/${c.id}`}>{c.name}</a></td
-              >
+              <td>
+                <a class="font-semibold text-link" href={`/admin/matches/${c.id}`}>{c.name}</a>
+              </td>
               <td>{c.date}</td>
               <td>{courseLabel(c.course)}</td>
               <td><Badge tone={statusTone[c.status]}>{c.status}</Badge></td>
@@ -321,8 +346,9 @@
                         download
                         title={d.title}
                         aria-label={`${d.title} for ${c.name}`}
-                        ><Download class="size-4" aria-hidden="true" />{d.label}</a
                       >
+                        <Download class="size-4" aria-hidden="true" />{d.label}
+                      </a>
                     {/each}
                   </div>
                 {/if}
@@ -346,7 +372,7 @@
   {@const comp = deletingCompetition}
   <ConfirmDialog
     title="Delete competition"
-    description={`Delete competition "${comp.name}"? It has no matches. This cannot be undone.`}
+    description={`Delete competition “${comp.name}”? It has no matches. This cannot be undone.`}
     confirmLabel="Delete competition"
     onconfirm={async () => {
       const target = comp;

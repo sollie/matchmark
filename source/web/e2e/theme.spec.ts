@@ -83,4 +83,16 @@ test.describe("theme", () => {
     await page.goto("/admin");
     expect(await background(page)).toBe(lightBackground);
   });
+
+  test("serves the static dark theme-color across routes and color modes", async ({ page }) => {
+    for (const path of ["/", "/admin", "/score"]) {
+      await page.goto(path);
+      await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0f172a");
+    }
+    await page.goto("/");
+    await chooseTheme(page, "Light");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0f172a");
+    await chooseTheme(page, "Dark");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0f172a");
+  });
 });

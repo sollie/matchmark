@@ -91,7 +91,11 @@
   }
 </script>
 
-<main class="mx-auto w-full max-w-3xl px-4 py-4 print:max-w-none print:p-0">
+<main
+  id="main-content"
+  tabindex="-1"
+  class="mx-auto w-full max-w-3xl px-4 py-4 print:max-w-none print:p-0"
+>
   <h1 class="m-0 mb-3 text-xl print:hidden">Scorecard{params ? `, lane ${params.lane}` : ""}</h1>
   {#if phase === "loading"}
     <LoadingState label="Loading scorecard" />
@@ -129,11 +133,15 @@
     </section>
     <a
       class={`${buttonVariants({ variant: "primary", size: "lg" })} my-4 w-full sm:w-auto print:hidden`}
-      href={`${base}&download=1`}>Download PNG</a
+      href={`${base}&download=1`}
     >
+      Download PNG
+    </a>
     <img
       class="block h-auto w-full max-w-240 rounded-md border border-border bg-white print:max-w-full print:border-0"
       src={`${base}&v=${club.version}-${loaded}-${attempt}`}
+      width={summary.image_width}
+      height={summary.image_height}
       alt={`Scorecard for ${summary.shooter}, lane ${params.lane}`}
       onerror={imageFailed}
     />

@@ -40,6 +40,12 @@ test.describe("scorecard", () => {
     await expect
       .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
       .toBeGreaterThan(0);
+    const natural = await image.evaluate((el: HTMLImageElement) => ({
+      width: String(el.naturalWidth),
+      height: String(el.naturalHeight),
+    }));
+    await expect(image).toHaveAttribute("width", natural.width);
+    await expect(image).toHaveAttribute("height", natural.height);
     await expect(page.getByRole("link", { name: "Download PNG" })).toHaveAttribute(
       "href",
       `/api/scorer/scorecard/${match.id}/1?format=png&download=1`,

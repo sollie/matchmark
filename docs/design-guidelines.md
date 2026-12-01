@@ -46,6 +46,43 @@ All colours, radii, type sizes and shadows are defined once in `src/tokens.css`.
 - The Scorer has no theme switch (it has no chrome by design); it follows the system theme, or the Mode already stored in the browser. Do not add chrome to it for this.
 - Status is never colour only: pair a badge or state with text.
 
+## Overlays, touch and scroll
+
+- Scrollable overlays (`ui/Dialog.svelte`, `ui/Drawer.svelte`, `ui/Select.svelte`, `admin/ShooterPicker.svelte`) set `overscroll-behavior: contain` (`overscroll-contain`) so reaching the end of an overlay list does not scroll the page behind it.
+- The root `html` element disables rubber-band overscroll (`overscroll-behavior: none`) only inside `@media (pointer: fine)` so native touch pull-to-refresh keeps working on phones and tablets.
+- Fixed edge surfaces (navigation drawer, Scorer review footer) pad for `env(safe-area-inset-*)`, and the Scorer scroll area reserves matching bottom scroll padding so the sticky bar never obscures the last target row.
+- Interactive controls use `touch-action: manipulation` and clear tap-highlight flashes; headings set `scroll-margin-top` to clear sticky headers.
+- Modal autofocus is gated behind `isFinePointer()` (`matchMedia('(pointer: fine)')`) so opening a dialog on a touch device does not pop up the virtual keyboard unexpectedly.
+
+## Destructive confirmations
+
+- Gate destructive or high-impact actions without an immediate undo behind `ui/ConfirmDialog.svelte`: deleting a match, competition, range or shooter; finishing a match or returning it to draft; unpairing a scoring device (with an explicit warning when unsaved counts exist); revoking a pairing; removing a screen; and removing the club logo.
+- Keep reversible actions with an immediate inline undo single-click (for example, deactivating a user account, where Reactivate immediately reverses it).
+- Protect unsaved Scorer counts with a `beforeunload` handler that is attached only while counts are unsaved.
+
+## URL state
+
+- Synchronise bookmarkable view state through `lib/router.svelte.ts` (`router.search`, `queryParams()`, `updateQuery()`), which keeps `popstate` in sync for browser Back/Forward.
+- `updateQuery()` defaults to `replaceState`; pass `{ push: true }` for user-initiated filter, pagination or match-selection commits so Back steps through prior views.
+- Current query conventions:
+  - Unmanaged Spectator screen: `?match=<id>` (managed screens obey their Control room assignment and ignore `?match=`).
+  - Audit log: `page`, `user`, `action`, `from`, `to`.
+  - Shooters directory: `q`.
+  - Dispute history: `scorer`, `shooter`, `segment`.
+
+## Image dimensions and priority
+
+- Always set explicit `width` and `height` attributes on rendered images so layout space is reserved before the image loads (avoiding CLS).
+- Club logo images read `logo_width` and `logo_height` from `/api/club` (stored on upload and lazily decoded for legacy rows); Scorecard copy images read `image_width` and `image_height` from the scorecard summary API.
+- Mark the above-the-fold header club logo with `fetchpriority="high"`.
+
+## Typography, i18n and list performance
+
+- Format clock times with `Intl.DateTimeFormat` via `lib/datetime.ts` (`clockTime`) rather than hand-formatting `HH:MM:SS`; keep `localDate` for ISO `YYYY-MM-DD` date-input values.
+- Mark the MatchMark brand name, remote-control pairing codes, pairing links and IP addresses with `translate="no"` so browser auto-translation does not corrupt identifiers or codes.
+- Use Unicode ellipses (`…`) on loading states and placeholders, curly quotation marks (`“` `”`) for quoted labels in UI copy, and non-breaking spaces before file-size units (`512&nbsp;KB` / `512\u00a0KB`).
+- Apply `content-visibility: auto` paired with `contain-intrinsic-size` (including the `auto` keyword so rendered height is remembered) to long list rows such as the Shooters table.
+
 ## Adding a dependency
 
 Confirm recent releases, Svelte 5 support and licence before installing; reuse what the project already has.

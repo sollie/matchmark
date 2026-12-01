@@ -10,6 +10,7 @@
   import Field from "../lib/ui/Field.svelte";
   import Input from "../lib/ui/Input.svelte";
   import LoadingState from "../lib/ui/LoadingState.svelte";
+  import { isFinePointer } from "../lib/ui/pointer";
   import NameFields from "./NameFields.svelte";
 
   type Shooter = components["schemas"]["Shooter"];
@@ -51,7 +52,7 @@
   let searchForm: HTMLFormElement | undefined;
 
   onMount(() => {
-    searchForm?.querySelector("input")?.focus();
+    if (isFinePointer()) searchForm?.querySelector("input")?.focus();
     if (text.trim()) runSearch();
   });
 
@@ -146,9 +147,17 @@
 <div class="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 shadow-card">
   <form class="flex flex-wrap items-end gap-3" onsubmit={search} bind:this={searchForm}>
     <Field label="Search WA1500" class="min-w-64 flex-1">
-      <Input type="text" bind:value={text} maxlength={100} placeholder="Name, club or WAID" />
+      <Input
+        type="text"
+        name="query"
+        autocomplete="off"
+        spellcheck={false}
+        bind:value={text}
+        maxlength={100}
+        placeholder="Name, club or WAID…"
+      />
     </Field>
-    <Button type="submit" disabled={searching || !text.trim()}>Search</Button>
+    <Button type="submit" busy={searching} disabled={!text.trim()}>Search</Button>
     {#if oncancel}<Button variant="secondary" onclick={oncancel}>Close</Button>{/if}
   </form>
 
@@ -187,15 +196,36 @@
     >
       <NameFields bind:first={form.first_name} bind:last={form.last_name} />
       <Field label="Country" class="w-24">
-        <Input bind:value={form.country} maxlength={3} required />
+        <Input
+          name="country"
+          autocomplete="country"
+          autocapitalize="characters"
+          spellcheck={false}
+          bind:value={form.country}
+          maxlength={3}
+          required
+        />
       </Field>
       <Field label="Club">
-        <Input bind:value={form.club} maxlength={128} required />
+        <Input
+          name="club"
+          autocomplete="organization"
+          bind:value={form.club}
+          maxlength={128}
+          required
+        />
       </Field>
       <Field label="WAID (blank for new shooter)">
-        <Input bind:value={form.waid} maxlength={32} />
+        <Input
+          name="waid"
+          inputmode="numeric"
+          autocomplete="off"
+          spellcheck={false}
+          bind:value={form.waid}
+          maxlength={32}
+        />
       </Field>
-      <Button type="submit" disabled={busy}>Save shooter</Button>
+      <Button type="submit" {busy}>Save shooter</Button>
     </form>
   {/if}
 

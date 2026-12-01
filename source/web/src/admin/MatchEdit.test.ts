@@ -155,14 +155,41 @@ describe("MatchEdit", () => {
     expect(saves(calls)[0].body).toMatchObject({ classified: false });
   });
 
-  it("blocks a date that is not ISO 8601", async () => {
+  it("uses a native date input, blocks an empty date, and focuses it", async () => {
     const { calls, user } = setup();
-    await user.clear(screen.getByLabelText("Date"));
-    await user.type(screen.getByLabelText("Date"), "19/10/2026");
+    const dateInput = screen.getByLabelText("Date") as HTMLInputElement;
+    expect(dateInput.type).toBe("date");
+    expect(dateInput.name).toBe("date");
+    await user.clear(dateInput);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saves(calls)).toHaveLength(0);
     expect(screen.getByRole("alert").textContent).toBe("Enter a date as YYYY-MM-DD.");
-    expect(screen.getByLabelText("Date").getAttribute("aria-invalid")).toBe("true");
+    expect(dateInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(dateInput);
+  });
+
+  it("shows a busy state and prevents duplicate submits while saving", async () => {
+    let resolveSave!: () => void;
+    const calls = stubFetch((call) => {
+      if (call.path === "/api/officials/candidates") return { body: { candidates } };
+      if (call.method === "PUT") {
+        return new Promise((resolve) => {
+          resolveSave = () => resolve({ body: match });
+        });
+      }
+      return undefined;
+    });
+    const saved = vi.fn();
+    render(MatchEdit, { match, hasEntries: false, draft: true, saved, cancel: vi.fn() });
+    const user = userEvent.setup();
+    const submit = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    await user.click(submit);
+    expect(submit.disabled).toBe(true);
+    expect(submit.getAttribute("aria-busy")).toBe("true");
+    await user.click(submit);
+    expect(saves(calls)).toHaveLength(1);
+    resolveSave();
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
   });
 
   it("shows API errors inline", async () => {

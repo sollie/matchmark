@@ -18,7 +18,7 @@
 <footer
   class="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-border px-4 py-3 text-sm text-muted print:hidden"
 >
-  <span>{brand.name}{version ? ` ${version}` : ""}</span>
+  <span translate="no">{brand.name}{version ? ` ${version}` : ""}</span>
   <span>© {brand.copyrightYear} {brand.copyrightHolder}</span>
   <a href={brand.repoUrl} target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
 </footer>
