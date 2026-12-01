@@ -77,11 +77,26 @@ describe("ShooterPicker", () => {
     expect(input.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("hides excluded shooters", async () => {
+  it("hides excluded shooters when excludeLabel is not set", async () => {
     const { user } = setup({ exclude: [7] });
     await user.type(screen.getByRole("combobox", { name: "Shooter" }), "o");
     await screen.findByRole("option", { name: /Rick Roe/ });
     expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+  });
+
+  it("shows excluded shooters with the excludeLabel badge while typing and does not select them", async () => {
+    const { user, onselect } = setup({ exclude: [7], excludeLabel: "Entered" });
+    const input = screen.getByRole("combobox", { name: "Shooter" });
+    await user.click(input);
+    await screen.findByRole("option", { name: /Rick Roe/ });
+    expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+
+    await user.type(input, "do");
+    const option = await screen.findByRole("option", { name: /Jane Doe/ });
+    expect(option.textContent).toContain("Entered");
+    expect(option.getAttribute("aria-disabled")).toBe("true");
+    await user.click(option);
+    expect(onselect).not.toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
   });
 
   it("over-fetches by the number of excluded shooters", async () => {
@@ -97,7 +112,7 @@ describe("ShooterPicker", () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole("combobox", { name: "Shooter" }), "zzz");
     await waitFor(() => expect(screen.getByText("No match")).toBeTruthy());
-    await user.click(screen.getByRole("option", { name: "Search WA1500 / add new" }));
+    await user.click(screen.getByRole("option", { name: "Search WA1500 for “zzz”…" }));
     expect(onadd).toHaveBeenCalledWith("zzz");
   });
 

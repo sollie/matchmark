@@ -34,7 +34,9 @@ test.describe("entries", () => {
     const form = addForm(page);
     await expect(page.getByLabel("Entry lane")).toHaveValue("2");
     await form.getByRole("combobox", { name: "Shooter" }).fill(shooter.last_name);
-    await page.getByRole("option", { name: new RegExp(shooter.last_name) }).click();
+    await page
+      .getByRole("option", { name: new RegExp(`^${shooter.first_name} ${shooter.last_name}`) })
+      .click();
     await choose(page, "Entry category", "Pistol 1500", form);
     await form.getByRole("button", { name: "Add entry" }).click();
 
@@ -58,10 +60,16 @@ test.describe("entries", () => {
     const form = addForm(page);
     const picker = form.getByRole("combobox", { name: "Shooter" });
     await picker.fill(taken.shooter.last_name);
-    await expect(page.getByText("No match")).toBeVisible();
+    const enteredOption = page.getByRole("option", {
+      name: new RegExp(`^${taken.shooter.first_name} ${taken.shooter.last_name}`),
+    });
+    await expect(enteredOption).toContainText("Entered");
+    await expect(enteredOption).toHaveAttribute("aria-disabled", "true");
 
     await picker.fill(other.last_name);
-    await page.getByRole("option", { name: new RegExp(other.last_name) }).click();
+    await page
+      .getByRole("option", { name: new RegExp(`^${other.first_name} ${other.last_name}`) })
+      .click();
     await page.getByLabel("Entry lane").fill("1");
     await form.getByRole("button", { name: "Add entry" }).click();
 
@@ -372,9 +380,11 @@ test.describe("admin ring counts", () => {
     const form = addForm(page);
     await form.getByRole("combobox", { name: "Shooter" }).fill(lastName);
     await expect(page.getByText("No match")).toBeVisible();
-    await page.getByRole("option", { name: "Search WA1500 / add new" }).click();
-    await expect(page.getByRole("textbox", { name: "Search WA1500" })).toHaveValue(lastName);
-    await page.getByRole("button", { name: `Import Ida ${lastName}` }).click();
+    await page.getByRole("option", { name: `Search WA1500 for “${lastName}”…` }).click();
+    const dialog = page.getByRole("dialog", { name: "Import from WA1500" });
+    await expect(dialog.getByRole("textbox", { name: "Search WA1500" })).toHaveValue(lastName);
+    await dialog.getByRole("button", { name: `Import Ida ${lastName}` }).click();
+    await expect(dialog).toHaveCount(0);
 
     await expect(form.getByRole("combobox", { name: "Shooter" })).toHaveValue(`Ida ${lastName}`);
     await form.getByRole("button", { name: "Add entry" }).click();
@@ -426,7 +436,9 @@ test.describe("admin ring counts", () => {
 
     const form = addForm(page);
     await form.getByRole("combobox", { name: "Shooter" }).fill(shooter.last_name);
-    await page.getByRole("option", { name: new RegExp(shooter.last_name) }).click();
+    await page
+      .getByRole("option", { name: new RegExp(`^${shooter.first_name} ${shooter.last_name}`) })
+      .click();
     await admin.post(`/api/shooters/${shooter.id}/archive`);
     await form.getByRole("button", { name: "Add entry" }).click();
 

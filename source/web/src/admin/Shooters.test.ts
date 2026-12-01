@@ -19,10 +19,10 @@ describe("Shooters", () => {
     expect(header.querySelector(".sr-only")?.textContent).toBe("Actions");
   });
 
-  it("sets enterkeyhint to search on the shooter search input", () => {
+  it("sets enterkeyhint to search on the shooter filter input", () => {
     stubFetch(() => ({ body: { shooters: [] } }));
     render(Shooters);
-    const input = screen.getByRole("searchbox", { name: "Search shooters" });
+    const input = screen.getByRole("searchbox", { name: "Filter shooters" });
     expect(input.getAttribute("enterkeyhint")).toBe("search");
   });
 
@@ -30,7 +30,7 @@ describe("Shooters", () => {
     vi.useFakeTimers();
     const calls = stubFetch(() => ({ body: { shooters: [] } }));
     render(Shooters);
-    const input = screen.getByRole("searchbox", { name: "Search shooters" });
+    const input = screen.getByRole("searchbox", { name: "Filter shooters" });
 
     await fireEvent.input(input, { target: { value: "doe" } });
 

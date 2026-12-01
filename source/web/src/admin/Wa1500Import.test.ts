@@ -22,15 +22,19 @@ const saved = {
 };
 const other = { ...saved, id: 9, waid: "", club: "Beta" };
 
-function setup(respond: (call: Call) => { status?: number; body?: unknown } | undefined) {
+function setup(
+  respond: (call: Call) => { status?: number; body?: unknown } | undefined,
+  extra: Record<string, unknown> = {},
+) {
   const calls = stubFetch((call) => {
     if (call.path === "/api/shooters/5" || call.path === "/api/shooters/9")
       return { body: call.path.endsWith("9") ? other : saved };
     return respond(call);
   });
   const onsaved = vi.fn();
-  render(Wa1500Import, { onsaved });
-  return { calls, onsaved, user: userEvent.setup() };
+  const onclose = vi.fn();
+  render(Wa1500Import, { onsaved, onclose, ...extra });
+  return { calls, onsaved, onclose, user: userEvent.setup() };
 }
 
 async function search(user: ReturnType<typeof userEvent.setup>, text = "anderson") {
@@ -52,17 +56,21 @@ describe("Wa1500Import", () => {
 
   it("focuses the search box and does not search while empty", async () => {
     const { calls } = setup(() => undefined);
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search WA1500" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search WA1500" })),
+    );
     expect(calls).toHaveLength(0);
   });
 
-  it("skips autofocus on coarse-pointer devices", () => {
+  it("skips autofocus on coarse-pointer devices", async () => {
     const original = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({ matches: false } as MediaQueryList);
     try {
       setup(() => undefined);
-      expect(document.activeElement).not.toBe(
-        screen.getByRole("textbox", { name: "Search WA1500" }),
+      await waitFor(() =>
+        expect(document.activeElement).not.toBe(
+          screen.getByRole("textbox", { name: "Search WA1500" }),
+        ),
       );
     } finally {
       window.matchMedia = original;
@@ -87,8 +95,8 @@ describe("Wa1500Import", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("imports and reports the saved shooter", async () => {
-    const { user, calls, onsaved } = setup((c) =>
+  it("imports, reports the saved shooter and closes in single mode", async () => {
+    const { user, calls, onsaved, onclose } = setup((c) =>
       c.path === "/api/wa1500/search"
         ? { body: { results: [hit] } }
         : { status: 201, body: { id: 5, action: "created" } },
@@ -97,11 +105,31 @@ describe("Wa1500Import", () => {
     const importButton = await screen.findByRole("button", { name: "Import Mike Anderson" });
     await user.click(importButton);
     await waitFor(() => expect(onsaved).toHaveBeenCalledWith(expect.objectContaining({ id: 5 })));
+    expect(onclose).toHaveBeenCalled();
     const post = calls.find((c) => c.path === "/api/shooters/import");
     expect(post?.body).toEqual(hit);
   });
 
-  it("lets the admin update a name-matching candidate after a conflict", async () => {
+  it("stays open and badges imported hits in multi mode", async () => {
+    const secondHit = { ...hit, waid: "W200", first_name: "Sara", last_name: "Lind" };
+    const { user, onsaved, onclose } = setup(
+      (c) =>
+        c.path === "/api/wa1500/search"
+          ? { body: { results: [hit, secondHit] } }
+          : { status: 201, body: { id: 5, action: "created" } },
+      { multi: true },
+    );
+    await search(user);
+    await user.click(await screen.findByRole("button", { name: "Import Mike Anderson" }));
+    await waitFor(() => expect(onsaved).toHaveBeenCalledWith(expect.objectContaining({ id: 5 })));
+    expect(onclose).not.toHaveBeenCalled();
+    expect(screen.getByText("Imported")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import Sara Lind" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(onclose).toHaveBeenCalled();
+  });
+
+  it("lets the admin update a name-matching candidate inline inside the dialog", async () => {
     let imports = 0;
     const { user, calls, onsaved } = setup((c) => {
       if (c.path === "/api/wa1500/search") return { body: { results: [hit] } };
@@ -165,11 +193,16 @@ describe("Wa1500Import", () => {
     });
   });
 
-  it("offers manual entry when nothing is found", async () => {
+  it("offers manual entry tab when nothing is found and supports keyboard tab switching", async () => {
     const { user } = setup(() => ({ body: { results: [] } }));
     await search(user, "nobody");
     expect(await screen.findByText("No WA1500 results")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Enter manually" }));
+    const waTab = screen.getByRole("tab", { name: "WA1500 register" });
+    waTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Manual entry" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
     expect(screen.getByRole("textbox", { name: "Last name" })).toBeTruthy();
   });
 

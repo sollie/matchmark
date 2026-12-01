@@ -13,6 +13,7 @@
   let {
     label = "Shooter",
     exclude = [],
+    excludeLabel,
     required = false,
     error = "",
     initial = null,
@@ -21,6 +22,7 @@
   }: {
     label?: string;
     exclude?: number[];
+    excludeLabel?: string;
     required?: boolean;
     error?: string;
     initial?: Shooter | null;
@@ -41,10 +43,18 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sequence = 0;
 
-  const shown = $derived(results.filter((s) => !exclude.includes(s.id)));
-  const visible = $derived(shown.filter((s) => !s.archived));
-  const archived = $derived(shown.filter((s) => s.archived));
+  const trimmed = $derived(text.trim());
+  const nonExcluded = $derived(results.filter((s) => !exclude.includes(s.id)));
+  const visible = $derived(nonExcluded.filter((s) => !s.archived));
+  const entered = $derived(
+    excludeLabel && trimmed ? results.filter((s) => exclude.includes(s.id) && !s.archived) : [],
+  );
+  const archived = $derived(nonExcluded.filter((s) => s.archived));
+  const shownCount = $derived(visible.length + entered.length + archived.length);
   const optionCount = $derived(visible.length + (onadd ? 1 : 0));
+  const addLabel = $derived(
+    trimmed ? `Search WA1500 for “${trimmed}”…` : "Import from WA1500 or add manually…",
+  );
 
   async function search(q: string) {
     const current = ++sequence;
@@ -179,6 +189,13 @@
         {s.last_name} · {s.waid || "no WAID"} · {s.club} · {s.country}
       </li>
     {/each}
+    {#each entered as s (s.id)}
+      <li role="option" aria-selected="false" aria-disabled="true" class="px-3 py-2 text-muted">
+        {s.first_name}
+        {s.last_name} · {s.waid || "no WAID"} · {s.club} · {s.country}
+        <Badge>{excludeLabel}</Badge>
+      </li>
+    {/each}
     {#each archived as s (s.id)}
       <li role="option" aria-selected="false" aria-disabled="true" class="px-3 py-2 text-muted">
         {s.first_name}
@@ -186,7 +203,7 @@
         <Badge>Archived</Badge>
       </li>
     {/each}
-    {#if searched && !loading && shown.length === 0}
+    {#if searched && !loading && shownCount === 0}
       <li class="px-3 py-2 text-muted" role="presentation">No match</li>
     {/if}
     {#if onadd}
@@ -194,10 +211,10 @@
         id={optionId(visible.length)}
         role="option"
         aria-selected={active === visible.length}
-        class="cursor-pointer px-3 py-2 font-semibold aria-selected:bg-brand-tint"
+        class="cursor-pointer border-t border-border px-3 py-2 font-semibold aria-selected:bg-brand-tint"
         data-index={visible.length}
       >
-        Search WA1500 / add new
+        {addLabel}
       </li>
     {/if}
   </ul>
