@@ -586,4 +586,35 @@ describe("Entries awaiting acceptance", () => {
       true,
     );
   });
+
+  it("focuses the first invalid field when Add entry validation fails", async () => {
+    stubFetch(() => ({ body: { shooters } }));
+    render(Entries, {
+      matchId: 5,
+      course: "150",
+      entries: [],
+      shooters,
+      reload: vi.fn(async () => {}),
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Shooter" }));
+  });
+
+  it("skips input autofocus in the counts dialog on coarse-pointer devices", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false } as MediaQueryList);
+    try {
+      const { user } = setup();
+      await user.click(screen.getByRole("button", { name: "Lane 1 segment 1: Edit" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(
+        within(dialog)
+          .getAllByRole("spinbutton")
+          .includes(document.activeElement as never),
+      ).toBe(false);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
 });

@@ -15,7 +15,7 @@ export function installFetch() {
     handler(input instanceof Request ? input : new Request(input, init))) as typeof fetch;
 }
 
-export function stubFetch(respond: (call: Call) => Reply = () => undefined) {
+export function stubFetch(respond: (call: Call) => Reply | Promise<Reply> = () => undefined) {
   const calls: Call[] = [];
   handler = async (request) => {
     const text = await request.text();
@@ -27,7 +27,7 @@ export function stubFetch(respond: (call: Call) => Reply = () => undefined) {
       authorization: request.headers.get("Authorization"),
     };
     calls.push(call);
-    const reply = respond(call) ?? {};
+    const reply = (await respond(call)) ?? {};
     return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { "Content-Type": "application/json", ...reply.headers },

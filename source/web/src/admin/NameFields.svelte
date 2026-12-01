@@ -19,6 +19,9 @@
 
 <Field label="First name">
   <Input
+    name="first_name"
+    autocomplete="given-name"
+    spellcheck={false}
     value={first}
     maxlength={64}
     required
@@ -28,6 +31,9 @@
 </Field>
 <Field label="Last name">
   <Input
+    name="last_name"
+    autocomplete="family-name"
+    spellcheck={false}
     value={last}
     maxlength={64}
     required

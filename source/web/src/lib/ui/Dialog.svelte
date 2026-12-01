@@ -4,6 +4,7 @@
   import type { Snippet } from "svelte";
   import { cn } from "./utils";
   import { modalCloseClass, modalTitleClass, overlayClass } from "./modal";
+  import { isFinePointer } from "./pointer";
 
   let {
     open = $bindable(true),
@@ -47,10 +48,10 @@
     <Dialog.Overlay class={overlayClass} />
     <Dialog.Content
       onOpenAutoFocus={(event) => {
-        const target = autofocus && content?.querySelector<HTMLElement>(autofocus);
-        if (!target) return;
+        if (!autofocus) return;
         event.preventDefault();
-        target.focus();
+        if (isFinePointer()) content?.querySelector<HTMLElement>(autofocus)?.focus();
+        else content?.focus();
       }}
       bind:ref={content}
       class={cn(

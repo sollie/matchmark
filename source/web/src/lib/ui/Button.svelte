@@ -25,19 +25,36 @@
 </script>
 
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { cn } from "./utils";
 
   let {
     variant,
     size,
+    busy = false,
+    disabled = false,
     class: className,
     type = "button",
     children,
     ...rest
-  }: HTMLButtonAttributes & { variant?: ButtonVariant; size?: ButtonSize } = $props();
+  }: HTMLButtonAttributes & {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    busy?: boolean;
+  } = $props();
 </script>
 
-<button {type} class={cn(buttonVariants({ variant, size }), className)} {...rest}>
+<button
+  {type}
+  disabled={busy || disabled}
+  aria-busy={busy ? "true" : undefined}
+  class={cn(buttonVariants({ variant, size }), className)}
+  {...rest}
+>
+  {#if busy}<LoaderCircle
+      class="size-4 shrink-0 motion-safe:animate-spin"
+      aria-hidden="true"
+    />{/if}
   {@render children?.()}
 </button>

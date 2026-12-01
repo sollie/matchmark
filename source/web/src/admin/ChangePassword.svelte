@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { api } from "../lib/api/client";
   import { errorMessage } from "../lib/api/util";
+  import { focusFirstInvalid } from "../lib/formErrors";
   import PasswordInput from "../lib/PasswordInput.svelte";
   import { navigate } from "../lib/router.svelte";
   import { logout, refreshAdminSession } from "../lib/session.svelte";
@@ -24,10 +26,14 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget as HTMLFormElement;
     error = "";
     done = false;
     if (next !== confirm) {
       error = "The new passwords do not match";
+      await tick();
+      focusFirstInvalid(form);
       return;
     }
     busy = true;
@@ -60,8 +66,10 @@
       <div class="flex flex-col items-center gap-3 text-center" role="status">
         <span
           class="inline-flex size-12 items-center justify-center rounded-full bg-success-bg text-xl text-success-fg"
-          aria-hidden="true">✓</span
+          aria-hidden="true"
         >
+          ✓
+        </span>
         <h1 class="m-0 text-xl">Password changed</h1>
         <p class="m-0 text-muted">Your other sessions were signed out.</p>
         <Button onclick={() => navigate("/admin")}>Continue</Button>
@@ -74,6 +82,7 @@
       <form class="mt-4 flex flex-col gap-4" onsubmit={submit}>
         <PasswordInput
           label="Current password"
+          name="current_password"
           bind:value={current}
           autocomplete="current-password"
           required
@@ -81,6 +90,7 @@
         <div class="flex flex-col gap-1">
           <PasswordInput
             label="New password"
+            name="new_password"
             bind:value={next}
             autocomplete="new-password"
             minlength={minLength}
@@ -97,6 +107,7 @@
         <div class="flex flex-col gap-1">
           <PasswordInput
             label="Confirm new password"
+            name="confirm_password"
             bind:value={confirm}
             autocomplete="new-password"
             aria-invalid={mismatch ? "true" : undefined}
@@ -116,7 +127,7 @@
         </p>
         {#if error}<ErrorState title={error} />{/if}
         <div class="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy}>Change password</Button>
+          <Button type="submit" {busy}>Change password</Button>
           {#if forced}<Button variant="secondary" onclick={signOut}>Sign out</Button>{/if}
         </div>
       </form>

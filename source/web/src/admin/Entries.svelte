@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { entryCommands } from "../lib/entries";
   import { EntryEditor, ringKeys, storedKey } from "../lib/entryEditing.svelte";
+  import { focusFirstInvalid } from "../lib/formErrors";
   import { courseCategories, segmentColumn, segmentLabel } from "../lib/rulebook.svelte";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
@@ -73,8 +74,14 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
     await editor.add();
-    if (!editor.submitted) pickerKey++;
+    if (editor.submitted) {
+      await tick();
+      focusFirstInvalid(form);
+      return;
+    }
+    pickerKey++;
   }
 
   const classificationOptions = [
@@ -164,6 +171,8 @@
       <Field label="Lane" error={editor.laneError}>
         <input
           type="number"
+          name="lane"
+          inputmode="numeric"
           min="1"
           aria-label="Entry lane"
           aria-invalid={editor.laneError ? true : undefined}
@@ -173,12 +182,13 @@
         />
       </Field>
       <div class="flex flex-wrap items-center gap-3 sm:pt-6">
-        <Button type="submit">Add entry</Button>
+        <Button type="submit" busy={editor.adding}>Add entry</Button>
         <a
           href="/admin/shooters"
           class="inline-flex min-h-11 items-center text-link outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
-          >Manage shooters</a
         >
+          Manage shooters
+        </a>
       </div>
     </form>
     {#if importQuery !== null}
@@ -194,9 +204,9 @@
     <thead class="sr-only">
       <tr>
         <th>Lane</th><th>Shooter</th><th>Category</th><th>Class</th><th>Remarks</th>
-        {#each segmentNumbers as n (n)}<th title={segmentLabel(course, n)}
-            >{segmentColumn(course, n)}</th
-          >{/each}
+        {#each segmentNumbers as n (n)}<th title={segmentLabel(course, n)}>
+            {segmentColumn(course, n)}
+          </th>{/each}
         <th>Actions</th>
       </tr>
     </thead>
@@ -252,9 +262,9 @@
                 items={classificationItems}
               />
               <Button size="sm" onclick={() => editor.saveCorrection()}>Save class</Button>
-              <Button size="sm" variant="secondary" onclick={() => (editor.correcting = null)}
-                >Cancel</Button
-              >
+              <Button size="sm" variant="secondary" onclick={() => (editor.correcting = null)}>
+                Cancel
+              </Button>
             {:else if entry.class}
               <span>{entry.classification_at_match?.name ?? "-"} / {entry.class.name}</span>
             {/if}
@@ -263,8 +273,10 @@
                 size="sm"
                 variant="secondary"
                 aria-label={`Correct class for ${name}`}
-                onclick={() => editor.startCorrection(entry)}>Correct</Button
+                onclick={() => editor.startCorrection(entry)}
               >
+                Correct
+              </Button>
             {/if}
           </td>
           <td
@@ -281,9 +293,9 @@
                 bind:value={editor.remarking.text}
               />
               <Button size="sm" onclick={() => editor.saveRemarks(entry)}>Save remarks</Button>
-              <Button size="sm" variant="secondary" onclick={() => (editor.remarking = null)}
-                >Cancel</Button
-              >
+              <Button size="sm" variant="secondary" onclick={() => (editor.remarking = null)}>
+                Cancel
+              </Button>
             {:else}
               {#if entry.remarks}<span>{entry.remarks}</span>{/if}
               <Button
@@ -291,8 +303,9 @@
                 variant="secondary"
                 aria-label={`Edit remarks for ${name}`}
                 onclick={() => editor.startRemarks(entry)}
-                >{entry.remarks ? "Edit" : "Add remarks"}</Button
               >
+                {entry.remarks ? "Edit" : "Add remarks"}
+              </Button>
             {/if}
           </td>
           <td
@@ -315,39 +328,41 @@
                 role="group"
                 aria-label={`Lane ${entry.lane} ${segmentLabel(course, st.segment_number)}`}
               >
-                <span class="text-sm font-semibold text-muted"
-                  >{segmentLabel(course, st.segment_number)}</span
-                >
+                <span class="text-sm font-semibold text-muted">
+                  {segmentLabel(course, st.segment_number)}
+                </span>
                 <div class="flex flex-wrap items-center gap-2">
                   {#if locked}
                     <span
                       title={st.scorer_lane != null
                         ? `Scored by lane ${st.scorer_lane} ${st.scorer_name ?? ""}`
                         : `Locked by ${st.scorer_name ?? ""}`}
-                      ><Badge tone="success">Accepted</Badge></span
                     >
+                      <Badge tone="success">Accepted</Badge>
+                    </span>
                   {:else if st.status === "awaiting_acceptance"}
                     <span
                       title={st.scorer_lane != null
                         ? `Scored by lane ${st.scorer_lane} ${st.scorer_name ?? ""}`
                         : `Locked by ${st.scorer_name ?? ""}`}
-                      ><Badge tone="info">Awaiting acceptance</Badge></span
                     >
+                      <Badge tone="info">Awaiting acceptance</Badge>
+                    </span>
                   {:else if scored}
                     <Badge tone="info">Scored, not locked</Badge>
                   {:else}
                     <Badge tone="warning">Open</Badge>
                   {/if}
                   {#if st.status !== "open" || st.shots_entered > 0}
-                    <span class="text-sm text-muted"
-                      ><strong class="text-base text-fg">{st.score}</strong> pts</span
-                    >
+                    <span class="text-sm text-muted">
+                      <strong class="text-base text-fg">{st.score}</strong> pts
+                    </span>
                   {/if}
                 </div>
                 {#if st.status === "open" && st.shots_entered > 0 && st.shots_entered < st.expected_shots}
-                  <span class="text-sm text-muted"
-                    >{st.shots_entered} / {st.expected_shots} shots</span
-                  >
+                  <span class="text-sm text-muted">
+                    {st.shots_entered} / {st.expected_shots} shots
+                  </span>
                 {/if}
                 <div class="flex flex-wrap gap-1">
                   <Button
@@ -355,30 +370,37 @@
                     variant="secondary"
                     aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Edit`}
                     onclick={(e) => openCounts(entry, st.segment_number, e.currentTarget)}
-                    >Edit</Button
                   >
+                    Edit
+                  </Button>
                   {#if st.status === "awaiting_acceptance"}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Accept`}
-                      onclick={() => editor.accept(entry, st.segment_number)}>Accept</Button
+                      onclick={() => editor.accept(entry, st.segment_number)}
                     >
+                      Accept
+                    </Button>
                   {/if}
                   {#if st.status !== "open"}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Unlock`}
-                      onclick={() => editor.unlock(entry, st.segment_number)}>Unlock</Button
+                      onclick={() => editor.unlock(entry, st.segment_number)}
                     >
+                      Unlock
+                    </Button>
                   {:else}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Lock`}
-                      onclick={() => editor.lock(entry, st.segment_number)}>Lock</Button
+                      onclick={() => editor.lock(entry, st.segment_number)}
                     >
+                      Lock
+                    </Button>
                   {/if}
                 </div>
               </div>
@@ -398,23 +420,27 @@
                 <Button variant="secondary" onclick={() => editor.startEdit(entry)}>Move</Button>
               {/if}
               {#if !entry.withdrawn && status !== "finished"}
-                <Button variant="secondary" onclick={() => editor.confirm("withdraw", entry)}
-                  >Withdraw</Button
-                >
+                <Button variant="secondary" onclick={() => editor.confirm("withdraw", entry)}>
+                  Withdraw
+                </Button>
               {/if}
               <Button
                 variant="danger"
                 class="ml-auto"
-                onclick={() => editor.confirm("remove", entry)}>Remove</Button
+                onclick={() => editor.confirm("remove", entry)}
               >
+                Remove
+              </Button>
             {/if}
           </td>
         </tr>
       {:else}
         <tr>
-          <td class="block rounded-lg border border-dashed border-border p-6 text-center text-muted"
-            >No entries yet. Add a shooter above to get started.</td
+          <td
+            class="block rounded-lg border border-dashed border-border p-6 text-center text-muted"
           >
+            No entries yet. Add a shooter above to get started.
+          </td>
         </tr>
       {/each}
     </tbody>
@@ -509,8 +535,12 @@
         {/if}
       </p>
       <div class="flex flex-wrap gap-2">
-        <Button class="flex-1" onclick={() => saveCounts()}>Save counts</Button>
-        <Button class="flex-1" onclick={() => saveCounts(true)}>Save and lock</Button>
+        <Button class="flex-1" busy={editor.savingCounts} onclick={() => saveCounts()}>
+          Save counts
+        </Button>
+        <Button class="flex-1" busy={editor.savingCounts} onclick={() => saveCounts(true)}>
+          Save and lock
+        </Button>
         <Button class="flex-1" variant="secondary" onclick={requestClose}>Cancel</Button>
       </div>
     </form>

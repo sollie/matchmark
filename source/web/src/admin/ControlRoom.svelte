@@ -21,6 +21,7 @@
 
   let room = $state<ControlRoom | null>(null);
   let error = $state("");
+  let pending = $state<string | null>(null);
 
   async function load() {
     const result = await api.GET("/api/matches/{matchID}/control-room", {
@@ -35,12 +36,18 @@
     void load();
   });
 
-  async function run(call: Promise<{ error?: unknown; response: Response }>) {
+  async function run(key: string, call: () => Promise<{ error?: unknown; response: Response }>) {
+    if (pending !== null) return;
+    pending = key;
     error = "";
-    const result = await call;
-    if (!result.response.ok) error = failure(result);
-    await load();
-    await changed();
+    try {
+      const result = await call();
+      if (!result.response.ok) error = failure(result);
+      await load();
+      await changed();
+    } finally {
+      pending = null;
+    }
   }
 
   const segmentPath = (lane: Lane, segment: number) => ({
@@ -50,19 +57,21 @@
   });
 
   const startNext = () =>
-    run(
+    run("next", () =>
       api.POST("/api/matches/{matchID}/next-segment", { params: { path: { matchID: matchId } } }),
     );
   const acceptAll = () =>
-    run(api.POST("/api/matches/{matchID}/accept-all", { params: { path: { matchID: matchId } } }));
+    run("accept-all", () =>
+      api.POST("/api/matches/{matchID}/accept-all", { params: { path: { matchID: matchId } } }),
+    );
   const accept = (lane: Lane, segment: number) =>
-    run(
+    run(`accept:${lane.entry_id}`, () =>
       api.POST("/api/matches/{matchID}/entries/{entryID}/segments/{segment}/accept", {
         params: { path: segmentPath(lane, segment) },
       }),
     );
   const unlock = (lane: Lane, segment: number) =>
-    run(
+    run(`unlock:${lane.entry_id}`, () =>
       api.POST("/api/matches/{matchID}/entries/{entryID}/segments/{segment}/unlock", {
         params: { path: segmentPath(lane, segment) },
       }),
@@ -98,8 +107,20 @@
         <strong class="text-xl">{segmentLabel(course, room.current_segment)}</strong>
       </p>
       <div class="flex flex-wrap gap-2">
-        <Button disabled={!room.can_start_next} onclick={startNext}>Start next segment</Button>
-        <Button disabled={!room.can_accept_all} onclick={acceptAll}>Accept all</Button>
+        <Button
+          disabled={!room.can_start_next || pending !== null}
+          busy={pending === "next"}
+          onclick={startNext}
+        >
+          Start next segment
+        </Button>
+        <Button
+          disabled={!room.can_accept_all || pending !== null}
+          busy={pending === "accept-all"}
+          onclick={acceptAll}
+        >
+          Accept all
+        </Button>
       </div>
     </div>
     <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -111,8 +132,9 @@
     <Table label="Control room lanes">
       <thead>
         <tr>
-          <th>Lane</th><th>Shooter</th><th>Scorer</th><th>Status</th><th>Disputes</th><th>Device</th
-          ><th><span class="sr-only">Actions</span></th>
+          <th>Lane</th><th>Shooter</th><th>Scorer</th><th>Status</th><th>Disputes</th><th>
+            Device
+          </th><th><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>
@@ -125,12 +147,12 @@
             <td>{lane.disputes}</td>
             <td>
               <span class="flex flex-wrap gap-1">
-                <Badge tone={lane.paired ? "success" : "neutral"}
-                  >{lane.paired ? "Paired" : "Not paired"}</Badge
-                >
-                <Badge tone={lane.connected ? "success" : "neutral"}
-                  >{lane.connected ? "Connected" : "Not connected"}</Badge
-                >
+                <Badge tone={lane.paired ? "success" : "neutral"}>
+                  {lane.paired ? "Paired" : "Not paired"}
+                </Badge>
+                <Badge tone={lane.connected ? "success" : "neutral"}>
+                  {lane.connected ? "Connected" : "Not connected"}
+                </Badge>
               </span>
             </td>
             <td>
@@ -139,17 +161,25 @@
                   <Button
                     variant="secondary"
                     size="sm"
+                    disabled={pending !== null}
+                    busy={pending === `accept:${lane.entry_id}`}
                     aria-label={`Control room lane ${lane.lane}: Accept`}
-                    onclick={() => accept(lane, room!.current_segment)}>Accept</Button
+                    onclick={() => accept(lane, room!.current_segment)}
                   >
+                    Accept
+                  </Button>
                 {/if}
                 {#if lane.status !== "open"}
                   <Button
                     variant="secondary"
                     size="sm"
+                    disabled={pending !== null}
+                    busy={pending === `unlock:${lane.entry_id}`}
                     aria-label={`Control room lane ${lane.lane}: Unlock`}
-                    onclick={() => unlock(lane, room!.current_segment)}>Unlock</Button
+                    onclick={() => unlock(lane, room!.current_segment)}
                   >
+                    Unlock
+                  </Button>
                 {/if}
               </span>
             </td>

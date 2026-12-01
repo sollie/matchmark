@@ -26,6 +26,9 @@
   let resetPassword = $state("");
   let waidFor = $state<number | null>(null);
   let waidValue = $state("");
+  let creating = $state(false);
+  let savingWaid = $state(false);
+  let resetting = $state(false);
 
   async function load() {
     const result = await api.GET("/api/users");
@@ -37,14 +40,20 @@
 
   async function create(e: SubmitEvent) {
     e.preventDefault();
-    const result = await command.run(
-      api.POST("/api/users", { body: { username, role, password } }),
-      (user) => `User ${user?.username} created. They must change the password at first login.`,
-    );
-    if (!result.ok) return;
-    username = "";
-    password = "";
-    role = "user";
+    if (creating) return;
+    creating = true;
+    try {
+      const result = await command.run(
+        api.POST("/api/users", { body: { username, role, password } }),
+        (user) => `User ${user?.username} created. They must change the password at first login.`,
+      );
+      if (!result.ok) return;
+      username = "";
+      password = "";
+      role = "user";
+    } finally {
+      creating = false;
+    }
   }
 
   const roleItems = [
@@ -92,28 +101,40 @@
 
   async function saveWaid(e: SubmitEvent, u: User) {
     e.preventDefault();
-    const result = await command.run(
-      api.PUT("/api/users/{userID}/waid", {
-        params: { path: { userID: u.id } },
-        body: { waid: waidValue },
-      }),
-      `WAID for ${u.username} saved.`,
-    );
-    if (result.ok) waidFor = null;
+    if (savingWaid) return;
+    savingWaid = true;
+    try {
+      const result = await command.run(
+        api.PUT("/api/users/{userID}/waid", {
+          params: { path: { userID: u.id } },
+          body: { waid: waidValue },
+        }),
+        `WAID for ${u.username} saved.`,
+      );
+      if (result.ok) waidFor = null;
+    } finally {
+      savingWaid = false;
+    }
   }
 
   async function reset(e: SubmitEvent, u: User) {
     e.preventDefault();
-    const result = await command.run(
-      api.POST("/api/users/{userID}/reset-password", {
-        params: { path: { userID: u.id } },
-        body: { password: resetPassword },
-      }),
-      `Password for ${u.username} reset. They must change it at next login.`,
-    );
-    if (result.ok) {
-      resetFor = null;
-      resetPassword = "";
+    if (resetting) return;
+    resetting = true;
+    try {
+      const result = await command.run(
+        api.POST("/api/users/{userID}/reset-password", {
+          params: { path: { userID: u.id } },
+          body: { password: resetPassword },
+        }),
+        `Password for ${u.username} reset. They must change it at next login.`,
+      );
+      if (result.ok) {
+        resetFor = null;
+        resetPassword = "";
+      }
+    } finally {
+      resetting = false;
     }
   }
 </script>
@@ -130,11 +151,15 @@
   >
     <Field label="New username">
       <Input
+        name="username"
         bind:value={username}
         minlength={3}
         maxlength={32}
         pattern="[A-Za-z0-9._\-]+"
         autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck={false}
         required
       />
     </Field>
@@ -144,13 +169,14 @@
     </div>
     <PasswordInput
       label="Temporary password"
+      name="temporary_password"
       bind:value={password}
       minlength={16}
       maxlength={128}
       autocomplete="new-password"
       required
     />
-    <Button type="submit" class="self-end">Create user</Button>
+    <Button type="submit" busy={creating} class="self-end">Create user</Button>
   </form>
   <p class="m-0 text-sm text-muted">
     Usernames use a-z, 0-9, '.', '_' and '-' (3 to 32 characters) and are never reused. The password
@@ -176,22 +202,30 @@
             {#if waidFor === u.id}
               <form class="flex flex-wrap items-end gap-2" onsubmit={(e) => saveWaid(e, u)}>
                 <Field label="WAID for {u.username}">
-                  <Input bind:value={waidValue} maxlength={32} inputmode="numeric" />
+                  <Input
+                    name="waid"
+                    autocomplete="off"
+                    spellcheck={false}
+                    bind:value={waidValue}
+                    maxlength={32}
+                    inputmode="numeric"
+                  />
                 </Field>
-                <Button type="submit">Save WAID</Button>
+                <Button type="submit" busy={savingWaid}>Save WAID</Button>
                 <Button variant="secondary" onclick={() => (waidFor = null)}>Cancel</Button>
               </form>
             {:else if resetFor === u.id}
               <form class="flex flex-wrap items-end gap-2" onsubmit={(e) => reset(e, u)}>
                 <PasswordInput
                   label="Temporary password for {u.username}"
+                  name="reset_password"
                   bind:value={resetPassword}
                   minlength={16}
                   maxlength={128}
                   autocomplete="new-password"
                   required
                 />
-                <Button type="submit">Confirm reset</Button>
+                <Button type="submit" busy={resetting}>Confirm reset</Button>
                 <Button variant="secondary" onclick={() => (resetFor = null)}>Cancel</Button>
               </form>
             {:else}
@@ -221,16 +255,20 @@
                   onclick={() => {
                     waidFor = u.id;
                     waidValue = u.waid ?? "";
-                  }}>Set WAID</Button
+                  }}
                 >
+                  Set WAID
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
                   onclick={() => {
                     resetFor = u.id;
                     resetPassword = "";
-                  }}>Reset password</Button
+                  }}
                 >
+                  Reset password
+                </Button>
               </div>
             {/if}
           </td>

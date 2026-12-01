@@ -56,6 +56,19 @@ describe("Wa1500Import", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("skips autofocus on coarse-pointer devices", () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false } as MediaQueryList);
+    try {
+      setup(() => undefined);
+      expect(document.activeElement).not.toBe(
+        screen.getByRole("textbox", { name: "Search WA1500" }),
+      );
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it("searches on mount when opened with a query", async () => {
     const calls = stubFetch((c) =>
       c.path === "/api/wa1500/search" ? { body: { results: [hit] } } : undefined,

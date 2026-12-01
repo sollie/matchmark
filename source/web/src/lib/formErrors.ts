@@ -18,3 +18,8 @@ export function dateRangeError(start: string, end: string): string {
   if (dateError(start) || dateError(end)) return "";
   return end.trim() < start.trim() ? "End date must not be before the start date." : "";
 }
+
+export function focusFirstInvalid(form: HTMLFormElement | null): void {
+  const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"], :invalid');
+  invalid?.focus();
+}

@@ -21,28 +21,34 @@
   let from = $state("");
   let to = $state("");
   let error = $state("");
+  let loading = $state(false);
 
   const pages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 
   async function load() {
     error = "";
-    const result = await api.GET("/api/audit-log", {
-      params: {
-        query: {
-          page,
-          page_size: pageSize,
-          user: user.trim() || undefined,
-          action: action.trim() || undefined,
-          from: from || undefined,
-          to: to || undefined,
+    loading = true;
+    try {
+      const result = await api.GET("/api/audit-log", {
+        params: {
+          query: {
+            page,
+            page_size: pageSize,
+            user: user.trim() || undefined,
+            action: action.trim() || undefined,
+            from: from || undefined,
+            to: to || undefined,
+          },
         },
-      },
-    });
-    if (result.data) {
-      entries = result.data.entries;
-      total = result.data.total;
-    } else {
-      error = failure(result);
+      });
+      if (result.data) {
+        entries = result.data.entries;
+        total = result.data.total;
+      } else {
+        error = failure(result);
+      }
+    } finally {
+      loading = false;
     }
   }
 
@@ -69,13 +75,30 @@
     onsubmit={search}
     aria-label="Audit log filter"
   >
-    <Field label="User"><Input bind:value={user} autocomplete="off" /></Field>
-    <Field label="Action">
-      <Input bind:value={action} placeholder="e.g. segment.lock" autocomplete="off" />
+    <Field label="User">
+      <Input
+        name="user"
+        bind:value={user}
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck={false}
+      />
     </Field>
-    <Field label="From"><Input type="date" bind:value={from} /></Field>
-    <Field label="To"><Input type="date" bind:value={to} /></Field>
-    <Button type="submit">Filter</Button>
+    <Field label="Action">
+      <Input
+        name="action"
+        bind:value={action}
+        placeholder="e.g. segment.lock"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck={false}
+      />
+    </Field>
+    <Field label="From"><Input type="date" name="from" bind:value={from} /></Field>
+    <Field label="To"><Input type="date" name="to" bind:value={to} /></Field>
+    <Button type="submit" busy={loading}>Filter</Button>
   </form>
   <p class="m-0 text-sm text-muted">
     Entries are kept forever and cannot be edited or deleted. Dates are UTC.

@@ -13,7 +13,12 @@ const screenRow = {
 };
 const matches = [{ id: 7, name: "Club match", date: "2026-01-01", course: "40", status: "draft" }];
 
-function setup(respond?: (call: Call) => { status?: number; body?: unknown } | undefined) {
+function setup(
+  respond?: (
+    call: Call,
+  ) =>
+    { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }> | undefined,
+) {
   const calls = stubFetch((call) => {
     const custom = respond?.(call);
     if (custom) return custom;
@@ -67,5 +72,62 @@ describe("Screens", () => {
     await waitFor(() =>
       expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/screens/3")).toBe(true),
     );
+  });
+
+  it("marks approve, apply-all, match assignment, and remove controls busy while in flight", async () => {
+    let finishApprove!: (reply: { status?: number; body?: unknown }) => void;
+    let finishAssign!: (reply: { status?: number; body?: unknown }) => void;
+    let finishAll!: (reply: { status?: number; body?: unknown }) => void;
+    let finishRemove!: (reply: { status?: number; body?: unknown }) => void;
+    const { user } = setup((call) => {
+      if (call.path === "/api/screens/approve")
+        return new Promise((resolve) => {
+          finishApprove = resolve;
+        });
+      if (call.method === "PUT" && call.path === "/api/screens/3")
+        return new Promise((resolve) => {
+          finishAssign = resolve;
+        });
+      if (call.path === "/api/screens/assignment")
+        return new Promise((resolve) => {
+          finishAll = resolve;
+        });
+      if (call.method === "DELETE" && call.path === "/api/screens/3")
+        return new Promise((resolve) => {
+          finishRemove = resolve;
+        });
+      return undefined;
+    });
+    await screen.findByText("Gate");
+
+    await user.type(screen.getByLabelText("Pending code"), "ABC234");
+    const approveBtn = screen.getByRole("button", { name: "Approve screen" });
+    await user.click(approveBtn);
+    expect(approveBtn.getAttribute("aria-busy")).toBe("true");
+    expect((approveBtn as HTMLButtonElement).disabled).toBe(true);
+    finishApprove({ body: screenRow });
+    await waitFor(() => expect(approveBtn.getAttribute("aria-busy")).toBeNull());
+
+    const matchSelect = screen.getByLabelText("Match for Gate") as HTMLSelectElement;
+    await user.selectOptions(matchSelect, "7");
+    expect(matchSelect.getAttribute("aria-busy")).toBe("true");
+    expect(matchSelect.disabled).toBe(true);
+    finishAssign({ body: screenRow });
+    await waitFor(() => expect(matchSelect.disabled).toBe(false));
+
+    await user.selectOptions(screen.getByLabelText("Match for all screens"), "7");
+    const applyAllBtn = screen.getByRole("button", { name: "Apply to all screens" });
+    await user.click(applyAllBtn);
+    expect(applyAllBtn.getAttribute("aria-busy")).toBe("true");
+    expect((applyAllBtn as HTMLButtonElement).disabled).toBe(true);
+    finishAll({ body: {} });
+    await waitFor(() => expect(applyAllBtn.getAttribute("aria-busy")).toBeNull());
+
+    const removeBtn = screen.getByRole("button", { name: "Remove" });
+    await user.click(removeBtn);
+    expect(removeBtn.getAttribute("aria-busy")).toBe("true");
+    expect((removeBtn as HTMLButtonElement).disabled).toBe(true);
+    finishRemove({ status: 204 });
+    await waitFor(() => expect(removeBtn.getAttribute("aria-busy")).toBeNull());
   });
 });

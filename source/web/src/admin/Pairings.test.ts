@@ -39,4 +39,33 @@ describe("Pairings", () => {
       ).toBe(true),
     );
   });
+
+  it("marks Create pairing link busy while in flight and prevents duplicate submits", async () => {
+    let resolvePair!: () => void;
+    const calls = stubFetch((call) => {
+      if (call.path === "/api/matches/5/pairings" && call.method === "GET")
+        return { body: { pairings: [] } };
+      if (call.path === "/api/matches/5/pairings" && call.method === "POST") {
+        return new Promise((resolve) => {
+          resolvePair = () => resolve({ status: 201, body: { lane: 1, token: "tok123" } });
+        });
+      }
+      return { body: {} };
+    });
+    render(Pairings, { matchId: 5, entries, finished: false });
+    const user = userEvent.setup();
+    const laneSelect = (await screen.findByLabelText("Pairing lane")) as HTMLSelectElement;
+    expect(laneSelect.name).toBe("lane");
+    await user.selectOptions(laneSelect, "1");
+    const submit = screen.getByRole("button", {
+      name: "Create pairing link",
+    }) as HTMLButtonElement;
+    await user.click(submit);
+    expect(submit.disabled).toBe(true);
+    expect(submit.getAttribute("aria-busy")).toBe("true");
+    await user.click(submit);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    resolvePair();
+    await waitFor(() => expect(submit.disabled).toBe(false));
+  });
 });

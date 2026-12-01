@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
   import { loadRulebook, rulebook } from "../lib/rulebook.svelte";
-  import { dateError, requiredError } from "../lib/formErrors";
+  import { dateError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import type { components } from "../lib/api/schema";
   import Button from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
@@ -36,6 +36,7 @@
   let rangeOfficerWaids = $state(untrack(() => match.range_officers.map((o) => o.waid)));
   let error = $state("");
   let submitted = $state(false);
+  let busy = $state(false);
 
   const nameError = $derived(submitted ? requiredError(name, "a match name") : "");
   const dateIssue = $derived(submitted && draft ? dateError(date) : "");
@@ -44,22 +45,33 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget as HTMLFormElement;
     error = "";
     submitted = true;
-    if (requiredError(name, "a match name") || (draft && dateError(date))) return;
-    const result = await api.PUT("/api/matches/{matchID}", {
-      params: { path: { matchID: match.id } },
-      body: {
-        name: name.trim(),
-        date: date.trim(),
-        course,
-        classified,
-        referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
-        range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
-      },
-    });
-    if (result.data) saved(result.data);
-    else error = failure(result);
+    if (requiredError(name, "a match name") || (draft && dateError(date))) {
+      await tick();
+      focusFirstInvalid(form);
+      return;
+    }
+    busy = true;
+    try {
+      const result = await api.PUT("/api/matches/{matchID}", {
+        params: { path: { matchID: match.id } },
+        body: {
+          name: name.trim(),
+          date: date.trim(),
+          course,
+          classified,
+          referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
+          range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
+        },
+      });
+      if (result.data) saved(result.data);
+      else error = failure(result);
+    } finally {
+      busy = false;
+    }
   }
 </script>
 
@@ -71,13 +83,19 @@
 >
   <div class="grid gap-4 sm:grid-cols-2">
     <Field label="Name" error={nameError} class="sm:col-span-2">
-      <Input bind:value={name} maxlength={128} aria-invalid={nameError ? true : undefined} />
+      <Input
+        name="name"
+        autocomplete="off"
+        bind:value={name}
+        maxlength={128}
+        aria-invalid={nameError ? true : undefined}
+      />
     </Field>
     <Field label="Date" error={dateIssue}>
       <Input
+        type="date"
+        name="date"
         bind:value={date}
-        placeholder="YYYY-MM-DD"
-        inputmode="numeric"
         disabled={!draft}
         aria-invalid={dateIssue ? true : undefined}
       />
@@ -92,7 +110,12 @@
     </Field>
   </div>
   <label class="flex min-h-11 items-center gap-2">
-    <input type="checkbox" class="size-5 accent-brand" bind:checked={classified} /> Classified match
+    <input
+      type="checkbox"
+      name="classified"
+      class="size-5 accent-brand"
+      bind:checked={classified}
+    /> Classified match
   </label>
   <p class="m-0 text-sm text-muted">Leave a role empty to use the competition's officials.</p>
   <OfficialsInput role="Referee" bind:waids={refereeWaids} />
@@ -105,7 +128,7 @@
     <p class="m-0 text-sm text-muted">The course cannot change once the match has entries.</p>
   {/if}
   <div class="flex flex-wrap gap-2">
-    <Button type="submit">Save</Button>
+    <Button type="submit" {busy}>Save</Button>
     <Button variant="secondary" onclick={cancel}>Cancel</Button>
   </div>
   {#if error}<ErrorState title={error} />{/if}

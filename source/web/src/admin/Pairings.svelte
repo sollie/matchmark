@@ -32,6 +32,7 @@
   let pairings = $state<Pairing[]>([]);
   let lane = $state<number | null>(null);
   let issued = $state<{ lane: number; url: string; svg: string } | null>(null);
+  let pairing = $state(false);
   const command = new Command(load);
 
   const active = $derived(pairings.filter((p) => !p.revoked).length);
@@ -52,19 +53,24 @@
 
   async function pair(e: SubmitEvent) {
     e.preventDefault();
-    if (lane === null) return;
-    await command.run(
-      api.POST("/api/matches/{matchID}/pairings", {
-        params: { path: { matchID: matchId } },
-        body: { lane },
-      }),
-      undefined,
-      async (data) => {
-        const url = pairingUrl(data.token);
-        issued = { lane: data.lane, url, svg: qrSvg(url) };
-        await load();
-      },
-    );
+    if (pairing || lane === null) return;
+    pairing = true;
+    try {
+      await command.run(
+        api.POST("/api/matches/{matchID}/pairings", {
+          params: { path: { matchID: matchId } },
+          body: { lane },
+        }),
+        undefined,
+        async (data) => {
+          const url = pairingUrl(data.token);
+          issued = { lane: data.lane, url, svg: qrSvg(url) };
+          await load();
+        },
+      );
+    } finally {
+      pairing = false;
+    }
   }
 
   async function revoke(p: Pairing) {
@@ -86,12 +92,12 @@
   {:else}
     <form class="flex flex-wrap items-end gap-3" onsubmit={pair}>
       <Field label="Lane" class="w-full sm:w-56">
-        <NativeSelect aria-label="Pairing lane" bind:value={lane} required>
+        <NativeSelect name="lane" aria-label="Pairing lane" bind:value={lane} required>
           <option value={null} disabled>Select lane</option>
           {#each lanes as l (l)}<option value={l}>Lane {l}</option>{/each}
         </NativeSelect>
       </Field>
-      <Button type="submit">Create pairing link</Button>
+      <Button type="submit" busy={pairing}>Create pairing link</Button>
     </form>
     {#if draft}
       <p class="m-0 text-muted">
@@ -117,7 +123,13 @@
         {@html issued.svg}
       </div>
       <Field label="Pairing link">
-        <Input readonly value={issued.url} onfocus={(e) => e.currentTarget.select()} />
+        <Input
+          name="pairing_url"
+          readonly
+          spellcheck={false}
+          value={issued.url}
+          onfocus={(e) => e.currentTarget.select()}
+        />
       </Field>
       <div><Button variant="secondary" onclick={() => (issued = null)}>Hide</Button></div>
     </div>
@@ -127,22 +139,22 @@
     <EmptyState title="No devices paired." heading="h3" />
   {:else}
     <Table label="Pairings">
-      <thead
-        ><tr><th>Lane</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead
-      >
+      <thead>
+        <tr><th>Lane</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
+      </thead>
       <tbody>
         {#each pairings as p (p.id)}
           <tr>
             <td>{p.lane}</td>
-            <td
-              ><Badge tone={p.revoked ? "neutral" : "success"}
-                >{p.revoked ? "revoked" : "paired"}</Badge
-              ></td
-            >
+            <td>
+              <Badge tone={p.revoked ? "neutral" : "success"}>
+                {p.revoked ? "revoked" : "paired"}
+              </Badge>
+            </td>
             <td class="text-right">
-              {#if !p.revoked}<Button variant="danger" size="sm" onclick={() => revoke(p)}
-                  >Revoke</Button
-                >{/if}
+              {#if !p.revoked}<Button variant="danger" size="sm" onclick={() => revoke(p)}>
+                  Revoke
+                </Button>{/if}
             </td>
           </tr>
         {/each}

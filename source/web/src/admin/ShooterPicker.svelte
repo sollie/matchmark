@@ -141,8 +141,10 @@
   <Field {label} {error}>
     <Input
       type="text"
+      name="shooter"
       role="combobox"
       autocomplete="off"
+      spellcheck={false}
       aria-expanded={open}
       aria-controls={listId}
       aria-autocomplete="list"
