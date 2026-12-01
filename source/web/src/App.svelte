@@ -7,29 +7,66 @@
     type LazyRouteKind,
     type RouteLoaders,
   } from "./lib/routes";
+  import { clearChunkReloadGuard, tryChunkReload } from "./lib/chunkRecovery";
   import NotFound from "./routes/NotFound.svelte";
   import Footer from "./lib/Footer.svelte";
   import SiteHeader from "./lib/SiteHeader.svelte";
+  import Button from "./lib/ui/Button.svelte";
+  import ErrorState from "./lib/ui/ErrorState.svelte";
   import LoadingState from "./lib/ui/LoadingState.svelte";
   import Toaster from "./lib/ui/Toaster.svelte";
   import { refreshClub } from "./lib/club.svelte";
 
-  let { loaders = defaultRouteLoaders }: { loaders?: RouteLoaders } = $props();
+  let {
+    loaders = defaultRouteLoaders,
+    reload = () => window.location.reload(),
+  }: {
+    loaders?: RouteLoaders;
+    reload?: () => void;
+  } = $props();
 
   const kind = $derived(routeKind(router.path));
   let resolved = $state<Partial<Record<LazyRouteKind, Component>>>({});
+  let loadError = $state(false);
   const inFlight = new Map<LazyRouteKind, Promise<void>>();
   let alive = true;
+  let reloading = false;
+
+  function handleChunkFailure(target?: LazyRouteKind) {
+    if (!alive || reloading) return;
+    if (tryChunkReload(reload)) {
+      reloading = true;
+      return;
+    }
+    if (target === undefined || kind === target) {
+      loadError = true;
+    }
+  }
+
+  function onPreloadError(event: Event) {
+    event.preventDefault();
+    handleChunkFailure();
+  }
+
+  window.addEventListener("vite:preloadError", onPreloadError);
 
   onDestroy(() => {
     alive = false;
+    window.removeEventListener("vite:preloadError", onPreloadError);
   });
 
   function loadRoute(target: LazyRouteKind) {
     if (resolved[target] || inFlight.has(target)) return;
     const task = loaders[target]()
       .then((mod) => {
-        if (alive) resolved[target] = mod.default;
+        clearChunkReloadGuard();
+        if (alive) {
+          resolved[target] = mod.default;
+          if (kind === target) loadError = false;
+        }
+      })
+      .catch(() => {
+        handleChunkFailure(target);
       })
       .finally(() => {
         inFlight.delete(target);
@@ -42,6 +79,7 @@
   });
 
   $effect(() => {
+    loadError = false;
     if (kind !== "not-found") {
       loadRoute(kind);
     }
@@ -71,6 +109,15 @@
 <div class="flex-1">
   {#if kind === "not-found"}
     <NotFound />
+  {:else if loadError}
+    <main id="main-content" tabindex="-1" class="p-4">
+      <ErrorState
+        title="Page failed to load"
+        message="Check your connection and reload to try again."
+      >
+        {#snippet action()}<Button onclick={() => reload()}>Reload</Button>{/snippet}
+      </ErrorState>
+    </main>
   {:else if ActiveRoute}
     <ActiveRoute />
   {:else}

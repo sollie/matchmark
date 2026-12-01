@@ -1,7 +1,8 @@
 import { tick, type Component } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import App from "./App.svelte";
+import { CHUNK_RELOAD_KEY } from "./lib/chunkRecovery";
 import type { LazyRouteKind, RouteLoaders } from "./lib/routes";
 import { navigate } from "./lib/router.svelte";
 import { club } from "./lib/club.svelte";
@@ -50,13 +51,16 @@ beforeEach(() => {
     dispatchEvent: vi.fn(),
   }));
   stubFetch(() => ({ body: {} }));
+  window.sessionStorage.clear();
   resetStubMountCount();
   navigate("/");
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   globalThis.fetch = originalFetch;
   window.matchMedia = originalMatchMedia;
+  window.sessionStorage.clear();
   navigate("/");
   club.name = "";
   club.hasLogo = false;
@@ -156,5 +160,128 @@ describe("App lazy route loading", () => {
     await tick();
     expect(screen.getByTestId("alt-stub-route").textContent?.trim()).toBe("alt:/results");
     expect(screen.queryByTestId("stub-route")).toBeNull();
+  });
+
+  it("reloads once and records a sessionStorage guard on first dynamic import failure", async () => {
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    pending.reject(new TypeError("Failed to fetch dynamically imported module"));
+    await vi.waitFor(() => {
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBe("1");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reloads once and records a sessionStorage guard on vite:preloadError", () => {
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    const event = new Event("vite:preloadError", { cancelable: true });
+    window.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBe("1");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renders ErrorState with a Reload button instead of reloading when the guard is already set", async () => {
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    pending.reject(new TypeError("Failed to fetch dynamically imported module"));
+
+    const alert = await screen.findByRole("alert");
+    const main = screen.getByRole("main");
+    expect(main.getAttribute("id")).toBe("main-content");
+    expect(main.getAttribute("tabindex")).toBe("-1");
+    expect(main.contains(alert)).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+
+    const reloadButton = within(alert).getByRole("button", { name: "Reload" });
+    await fireEvent.click(reloadButton);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders ErrorState on vite:preloadError without reloading when the guard is already set", async () => {
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    const event = new Event("vite:preloadError", { cancelable: true });
+    window.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+
+    const alert = await screen.findByRole("alert");
+    const main = screen.getByRole("main");
+    expect(main.getAttribute("id")).toBe("main-content");
+    expect(main.getAttribute("tabindex")).toBe("-1");
+    expect(main.contains(alert)).toBe(true);
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeTruthy();
+  });
+
+  it("clears the sessionStorage reload guard on successful lazy route load", async () => {
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
+    const resultsPending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({
+      results: () => resultsPending.promise,
+    });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    expect(await screen.findByTestId("stub-route")).toBeTruthy();
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBeNull();
+
+    navigate("/results");
+    await tick();
+
+    resultsPending.reject(new TypeError("Failed to fetch dynamically imported module"));
+    await vi.waitFor(() => {
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBe("1");
+  });
+
+  it("falls back to ErrorState when sessionStorage is unavailable", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Access denied", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("Access denied", "SecurityError");
+    });
+
+    const pending = deferred<{ default: Component }>();
+    const loaders = createMockLoaders({ spectator: () => pending.promise });
+    const reload = vi.fn();
+
+    render(App, { loaders, reload });
+
+    pending.reject(new TypeError("Failed to fetch dynamically imported module"));
+
+    const alert = await screen.findByRole("alert");
+    expect(reload).not.toHaveBeenCalled();
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeTruthy();
+
+    navigate("/results");
+    expect(await screen.findByTestId("stub-route")).toBeTruthy();
   });
 });
