@@ -137,4 +137,69 @@ test.describe("global ergonomics and transitions", () => {
     await expect(dialog).toBeVisible();
     expect(await dialog.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe("contain");
   });
+
+  test("dialogs, drawers, menus, and buttons work under reduced motion without errors", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/admin");
+
+    await page
+      .getByRole("navigation", { name: "Admin tabs" })
+      .getByRole("button", { name: "More" })
+      .click();
+    const drawer = page.getByRole("dialog", { name: "More" });
+    await expect(drawer).toBeVisible();
+    const drawerAnimations = await drawer.evaluate((el) => [
+      getComputedStyle(el).animationName,
+      getComputedStyle(el.previousElementSibling!).animationName,
+    ]);
+    expect(drawerAnimations).toEqual(["none", "none"]);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Account menu" }).click();
+    const menuGroup = page.getByRole("group", { name: "Account menu" });
+    await expect(menuGroup).toBeVisible();
+    const menuAnimation = await menuGroup.evaluate(
+      (el) => getComputedStyle(el.parentElement!).animationName,
+    );
+    expect(menuAnimation).toBe("none");
+    await page.keyboard.press("Escape");
+    await expect(menuGroup).toHaveCount(0);
+
+    const createButton = page.getByRole("button", { name: "Create match" });
+    await expect(createButton).toBeVisible();
+    const buttonMotion = await createButton.evaluate((el) => ({
+      transitionProperty: getComputedStyle(el).transitionProperty,
+      transitionDuration: parseFloat(getComputedStyle(el).transitionDuration),
+    }));
+    expect(buttonMotion.transitionProperty).toContain("background-color");
+    expect(buttonMotion.transitionProperty).not.toContain("scale");
+    expect(buttonMotion.transitionDuration).toBeGreaterThan(0.01);
+
+    const match = await createMatch(admin);
+    await openMatch(page, match.id);
+    await page.getByRole("button", { name: "Delete match" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete match" });
+    await expect(dialog).toBeVisible();
+    const dialogAnimations = await dialog.evaluate((el) => [
+      getComputedStyle(el).animationName,
+      getComputedStyle(el.previousElementSibling!).animationName,
+    ]);
+    expect(dialogAnimations).toEqual(["none", "none"]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
 });
