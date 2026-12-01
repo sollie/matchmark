@@ -80,6 +80,15 @@ test.describe("remote-controlled screens", () => {
     await admin.getByRole("button", { name: "Approve screen" }).click();
     await expect(row(admin, secondName)).toBeVisible();
     await row(admin, secondName).getByRole("button", { name: "Remove" }).click();
+    const removeDialog = admin.getByRole("dialog");
+    await expect(removeDialog).toBeVisible();
+    await removeDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(removeDialog).toHaveCount(0);
+    await expect(row(admin, secondName)).toBeVisible();
+
+    await row(admin, secondName).getByRole("button", { name: "Remove" }).click();
+    await expect(removeDialog).toBeVisible();
+    await removeDialog.getByRole("button", { name: "Remove" }).click();
     await expect(row(admin, secondName)).toHaveCount(0);
     await expect(viewer.getByRole("alert")).toBeVisible();
     await viewer.getByRole("button", { name: "Menu" }).click();

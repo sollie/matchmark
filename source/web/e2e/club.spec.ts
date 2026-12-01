@@ -41,6 +41,15 @@ test.describe("club settings", () => {
 
       await page.goto("/admin/club");
       await page.getByRole("button", { name: "Remove logo" }).click();
+      const removeLogoDialog = page.getByRole("dialog");
+      await expect(removeLogoDialog).toBeVisible();
+      await removeLogoDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(removeLogoDialog).toHaveCount(0);
+      await expect(page.getByRole("img", { name: "Current club logo" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Remove logo" }).click();
+      await expect(removeLogoDialog).toBeVisible();
+      await removeLogoDialog.getByRole("button", { name: "Remove logo" }).click();
       await expect(page.getByText("No logo uploaded.")).toBeVisible();
       await page.getByRole("textbox", { name: "Name" }).fill("");
       await page.getByRole("button", { name: "Save name" }).click();
