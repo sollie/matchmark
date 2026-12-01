@@ -54,7 +54,11 @@
   }
 </script>
 
-<main class="mx-auto max-w-md p-4 pt-6 sm:pt-10">
+<main
+  id={forced ? "main-content" : undefined}
+  tabindex="-1"
+  class="mx-auto max-w-md p-4 pt-6 sm:pt-10"
+>
   <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
     {#if done && !forced}
       <div class="flex flex-col items-center gap-3 text-center" role="status">

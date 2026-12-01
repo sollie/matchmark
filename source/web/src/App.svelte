@@ -14,8 +14,23 @@
   $effect(() => {
     void refreshClub();
   });
+
+  function skipToMain(e: MouseEvent) {
+    const main = document.querySelector<HTMLElement>("main");
+    if (!main) return;
+    e.preventDefault();
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus();
+  }
 </script>
 
+<a
+  href="#main-content"
+  onclick={skipToMain}
+  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-60 focus:rounded-md focus:border focus:border-border focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:text-fg focus:no-underline focus:shadow-overlay"
+>
+  Skip to main content
+</a>
 {#if router.path !== "/score"}<SiteHeader />{/if}
 <Toaster />
 

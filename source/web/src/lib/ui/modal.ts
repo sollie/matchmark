@@ -1,5 +1,5 @@
 export const overlayClass =
-  "fixed inset-0 z-50 bg-overlay motion-safe:data-[state=open]:animate-[fade-in_150ms_ease-out]";
+  "fixed inset-0 z-50 overflow-hidden overscroll-contain bg-overlay motion-safe:data-[state=open]:animate-[fade-in_150ms_ease-out]";
 
 export const modalTitleClass = "m-0 mb-3 pr-10 text-lg";
 

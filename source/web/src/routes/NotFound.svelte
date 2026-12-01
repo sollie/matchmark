@@ -2,7 +2,7 @@
   import EmptyState from "../lib/ui/EmptyState.svelte";
 </script>
 
-<main class="mx-auto flex max-w-md flex-col gap-4 p-4 pt-12">
+<main id="main-content" tabindex="-1" class="mx-auto flex max-w-md flex-col gap-4 p-4 pt-12">
   <EmptyState
     heading="h1"
     title="Page not found"

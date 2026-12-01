@@ -43,7 +43,7 @@
 </script>
 
 {#if !admin.checked}
-  <main class="p-4"><LoadingState /></main>
+  <main id="main-content" tabindex="-1" class="p-4"><LoadingState /></main>
 {:else if !admin.authed}
   <Login />
 {:else if admin.mustChangePassword}
@@ -79,6 +79,8 @@
       <div class="flex flex-col gap-1"><AdminNav group="more" /></div>
     </Drawer>
     <main
+      id="main-content"
+      tabindex="-1"
       class="mx-auto w-full min-w-0 max-w-6xl flex-1 p-4 pb-20 min-[820px]:p-6 min-[820px]:pb-6"
     >
       {#if router.path === "/admin" || router.path === "/admin/matches"}

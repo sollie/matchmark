@@ -43,9 +43,9 @@
   <Select.Portal>
     <Select.Content
       sideOffset={4}
-      class="z-60 max-h-72 min-w-(--bits-select-anchor-width) overflow-hidden rounded-lg border border-border bg-surface text-fg shadow-overlay"
+      class="z-60 max-h-72 min-w-(--bits-select-anchor-width) overflow-hidden overscroll-contain rounded-lg border border-border bg-surface text-fg shadow-overlay"
     >
-      <Select.Viewport class="p-1">
+      <Select.Viewport class="overscroll-contain p-1">
         {#each items as item (item.value)}
           <Select.Item
             value={item.value}

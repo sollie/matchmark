@@ -26,7 +26,7 @@
   const banner = "m-0 text-lg font-semibold";
 </script>
 
-<div class="flex min-h-dvh flex-col bg-bg text-fg" style="touch-action: manipulation">
+<div data-scorer class="flex min-h-dvh flex-col bg-bg text-fg" style="touch-action: manipulation">
   <header class="flex min-h-14 items-center gap-3 bg-header px-4 text-header-fg">
     <img
       class="block h-8 w-auto"
@@ -51,7 +51,11 @@
     </span>
   </header>
 
-  <main class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4">
+  <main
+    id="main-content"
+    tabindex="-1"
+    class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4"
+  >
     <div class="sr-only" aria-live="polite">{scorer.announcement}</div>
     {#if !scorer.token}
       <h1 class="m-0 text-xl">Scorer</h1>
@@ -293,7 +297,7 @@
               {/each}
             </ul>
             <div
-              class="sticky bottom-0 -mx-4 -mb-4 grid gap-2 border-t border-border bg-surface p-4 shadow-overlay"
+              class="sticky bottom-0 -mx-4 -mb-4 grid gap-2 border-t border-border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
             >
               {#if scorer.confirmingDispute}
                 <p class="m-0 font-semibold" role="alert">

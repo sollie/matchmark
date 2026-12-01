@@ -91,7 +91,11 @@
   }
 </script>
 
-<main class="mx-auto w-full max-w-3xl px-4 py-4 print:max-w-none print:p-0">
+<main
+  id="main-content"
+  tabindex="-1"
+  class="mx-auto w-full max-w-3xl px-4 py-4 print:max-w-none print:p-0"
+>
   <h1 class="m-0 mb-3 text-xl print:hidden">Scorecard{params ? `, lane ${params.lane}` : ""}</h1>
   {#if phase === "loading"}
     <LoadingState label="Loading scorecard" />

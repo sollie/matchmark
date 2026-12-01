@@ -140,7 +140,11 @@
   </li>
 {/snippet}
 
-<main class="mx-auto flex w-full max-w-480 flex-col gap-4 p-3 sm:p-4 min-[90rem]:p-6">
+<main
+  id="main-content"
+  tabindex="-1"
+  class="mx-auto flex w-full max-w-480 flex-col gap-4 p-3 sm:p-4 min-[90rem]:p-6"
+>
   <h1 class="sr-only">Live standings</h1>
   {#if control.notice || control.error}
     <p
