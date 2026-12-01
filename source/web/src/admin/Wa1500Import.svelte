@@ -303,20 +303,35 @@
           {/if}
 
           {#if hits.length > 0}
-            <ul class="m-0 flex list-none flex-col gap-2 p-0" aria-label="WA1500 results">
+            <ul
+              class="m-0 flex max-h-[50dvh] list-none flex-col gap-2 overflow-y-auto overscroll-contain p-0"
+              aria-label="WA1500 results"
+            >
               {#each hits as h (h.waid)}
                 {@const importedAction = importedWaids[h.waid]}
+                {@const meta = [h.waid, h.club, h.country].filter(Boolean).join(" · ")}
                 <li
-                  class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
+                  class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
                 >
-                  <span>{hitName(h)} · {h.waid} · {h.club} · {h.country}</span>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium text-fg">{hitName(h)}</div>
+                    {#if meta}
+                      <div class="text-sm text-muted">{meta}</div>
+                    {/if}
+                  </div>
                   {#if importedAction}
-                    <Badge tone="success">
+                    <Badge tone="success" class="shrink-0">
                       {importedAction === "updated" ? "Updated" : "Imported"}
                     </Badge>
                   {:else}
-                    <Button size="sm" disabled={busy} onclick={() => runImport(h)}>
-                      Import {hitName(h)}
+                    <Button
+                      size="sm"
+                      class="shrink-0"
+                      disabled={busy}
+                      aria-label={`Import ${hitName(h)}`}
+                      onclick={() => runImport(h)}
+                    >
+                      Import
                     </Button>
                   {/if}
                 </li>
