@@ -202,14 +202,19 @@ func TestScorecardSummaryNamesShooterAndScorers(t *testing.T) {
 	if ct := header.Get("Content-Type"); ct != "application/json" {
 		t.Fatalf("content type %q", ct)
 	}
-	want := `{"lane":3,"scorers":[{"scorer":"Range admin","segment":1,"segment_name":"Match 1"}],"shooter":"A HANSEN"}`
+	_, _, pngBody := anonymousGet(t, f.env, f.path(3, ""))
+	cfg, err := png.DecodeConfig(bytes.NewReader(pngBody))
+	if err != nil {
+		t.Fatalf("decode png config: %v", err)
+	}
+	want := fmt.Sprintf(`{"image_height":%d,"image_width":%d,"lane":3,"scorers":[{"scorer":"Range admin","segment":1,"segment_name":"Match 1"}],"shooter":"A HANSEN"}`, cfg.Height, cfg.Width)
 	var got map[string]any
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
 	canonical, _ := json.Marshal(got)
 	if string(canonical) != want {
-		t.Fatalf("summary %s", canonical)
+		t.Fatalf("summary %s want %s", canonical, want)
 	}
 	if status, _, _ := anonymousGet(t, f.env, f.path(4, "/summary")); status != http.StatusNotFound {
 		t.Fatalf("empty lane: %d", status)

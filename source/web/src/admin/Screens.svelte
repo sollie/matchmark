@@ -7,6 +7,7 @@
   import type { components } from "../lib/api/schema";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -26,6 +27,7 @@
   let renaming = $state<number | null>(null);
   let newName = $state("");
   let pending = $state<string | null>(null);
+  let pendingRemove = $state<Screen | null>(null);
   const command = new Command(load);
 
   async function load() {
@@ -264,7 +266,7 @@
                   variant="danger"
                   size="sm"
                   busy={pending === `remove:${s.id}`}
-                  onclick={() => remove(s)}
+                  onclick={() => (pendingRemove = s)}
                 >
                   Remove
                 </Button>
@@ -276,3 +278,18 @@
     </Table>
   {/if}
 </div>
+
+{#if pendingRemove}
+  {@const target = pendingRemove}
+  <ConfirmDialog
+    title={`Remove screen "${target.name}"?`}
+    description="The display will leave remote control and will need to be approved again to reconnect."
+    confirmLabel="Remove"
+    onconfirm={async () => {
+      const targetScreen = target;
+      pendingRemove = null;
+      await remove(targetScreen);
+    }}
+    oncancel={() => (pendingRemove = null)}
+  />
+{/if}

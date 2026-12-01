@@ -127,8 +127,10 @@
         <a
           class={buttonVariants({ variant: "primary" })}
           href={`/api/matches/${results.match.id}/results?format=pdf`}
-          download>Download PDF</a
+          download
         >
+          Download PDF
+        </a>
       {/if}
     </div>
   </div>
@@ -142,6 +144,8 @@
           <img
             class="block h-16 w-auto max-w-32 object-contain min-[1440px]:h-24 min-[1440px]:max-w-48"
             src={clubLogoUrl(club.version)}
+            width={club.logoWidth || undefined}
+            height={club.logoHeight || undefined}
             alt=""
           />
         {/if}
@@ -170,9 +174,9 @@
                     {#if columns.class}<th>Classification</th>{/if}
                     {#if columns.clubs}<th>Club</th>{/if}
                     {#if columns.countries}<th>Country</th>{/if}
-                    {#if columns.segments}{#each results.segments as n (n)}<th class="text-right"
-                          >{segmentLabel(results.match.course, n)}</th
-                        >{/each}{/if}
+                    {#if columns.segments}{#each results.segments as n (n)}<th class="text-right">
+                          {segmentLabel(results.match.course, n)}
+                        </th>{/each}{/if}
                     <th class="text-right">Total</th>
                     {#if columns.x}<th class="text-right">X</th>{/if}
                     {#if columns.remarks}<th>Remarks</th>{/if}
@@ -182,19 +186,21 @@
                   {#each section.rows as row, i (i)}
                     <tr>
                       <td class="text-right tabular-nums">{row.rank}</td>
-                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td
-                          >{row.waid ?? ""}</td
-                        >{/if}
-                      {#if columns.class}<td
-                          >{row.classification && row.classification.value > 0
+                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td>
+                          {row.waid ?? ""}
+                        </td>{/if}
+                      {#if columns.class}<td>
+                          {row.classification && row.classification.value > 0
                             ? row.classification.name
-                            : ""}</td
-                        >{/if}
+                            : ""}
+                        </td>{/if}
                       {#if columns.clubs}<td>{row.club}</td>{/if}
                       {#if columns.countries}<td>{row.country}</td>{/if}
                       {#if columns.segments}{#each row.segments as st (st.segment)}<td
-                            class="text-right tabular-nums">{st.score ?? ""}</td
-                          >{/each}{/if}
+                            class="text-right tabular-nums"
+                          >
+                            {st.score ?? ""}
+                          </td>{/each}{/if}
                       <td class="text-right font-bold tabular-nums">{row.total}</td>
                       {#if columns.x}<td class="text-right tabular-nums">{row.x_count}</td>{/if}
                       {#if columns.remarks}<td>{row.remarks ?? ""}</td>{/if}
@@ -203,15 +209,17 @@
                   {#each section.dnf as row, i (i)}
                     <tr class="text-muted">
                       <td class="text-right"></td>
-                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td
-                          >{row.waid ?? ""}</td
-                        >{/if}
+                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td>
+                          {row.waid ?? ""}
+                        </td>{/if}
                       {#if columns.class}<td></td>{/if}
                       {#if columns.clubs}<td>{row.club}</td>{/if}
                       {#if columns.countries}<td>{row.country}</td>{/if}
                       {#if columns.segments}{#each row.segments as st (st.segment)}<td
-                            class="text-right tabular-nums">{st.score ?? ""}</td
-                          >{/each}{/if}
+                            class="text-right tabular-nums"
+                          >
+                            {st.score ?? ""}
+                          </td>{/each}{/if}
                       <td class="text-right font-bold">DNF</td>
                       {#if columns.x}<td class="text-right"></td>{/if}
                       {#if columns.remarks}<td>{row.remarks ?? ""}</td>{/if}
@@ -228,9 +236,9 @@
                     <thead>
                       <tr>
                         <th>{cardTitle(row)}</th>
-                        {#each results.segments as n (n)}<th class="text-right"
-                            >{segmentLabel(results.match.course, n)}</th
-                          >{/each}
+                        {#each results.segments as n (n)}<th class="text-right">
+                            {segmentLabel(results.match.course, n)}
+                          </th>{/each}
                         <th class="text-right">Total</th>
                       </tr>
                     </thead>
@@ -238,9 +246,11 @@
                       {#each rings as [label, key] (key)}
                         <tr>
                           <th scope="row" class="text-left">{label}</th>
-                          {#each row.segments as st (st.segment)}<td class="text-right tabular-nums"
-                              >{st.ring_counts?.[key] ?? ""}</td
-                            >{/each}
+                          {#each row.segments as st (st.segment)}<td
+                              class="text-right tabular-nums"
+                            >
+                              {st.ring_counts?.[key] ?? ""}
+                            </td>{/each}
                           <td class="text-right font-bold tabular-nums">{ringTotal(row, key)}</td>
                         </tr>
                       {/each}

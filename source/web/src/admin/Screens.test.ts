@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Screens from "./Screens.svelte";
 import { stubFetch, type Call } from "../test/fetch";
@@ -69,6 +69,16 @@ describe("Screens", () => {
       }),
     );
     await user.click(screen.getByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/screens/3")).toBe(true),
     );
@@ -125,6 +135,8 @@ describe("Screens", () => {
 
     const removeBtn = screen.getByRole("button", { name: "Remove" });
     await user.click(removeBtn);
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Remove" }));
     expect(removeBtn.getAttribute("aria-busy")).toBe("true");
     expect((removeBtn as HTMLButtonElement).disabled).toBe(true);
     finishRemove({ status: 204 });

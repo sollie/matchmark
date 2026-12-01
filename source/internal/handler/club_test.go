@@ -33,7 +33,7 @@ func jpegBytes(t *testing.T, w, h int) []byte {
 func TestClubDefaultsToNoNameAndNoLogo(t *testing.T) {
 	env := apitest.New(t)
 	status, out := env.Do("GET", "/api/club", nil)
-	if status != http.StatusOK || out["name"] != "" || out["has_logo"] != false {
+	if status != http.StatusOK || out["name"] != "" || out["has_logo"] != false || out["logo_width"] != float64(0) || out["logo_height"] != float64(0) {
 		t.Fatalf("club: %d %v", status, out)
 	}
 	if status, _, _ := env.Raw("GET", "/api/club/logo"); status != http.StatusNotFound {
@@ -71,7 +71,7 @@ func TestClubLogoRoundTrip(t *testing.T) {
 		t.Fatalf("cache-control %q", hdr.Get("Cache-Control"))
 	}
 	_, club := env.Do("GET", "/api/club", nil)
-	if club["has_logo"] != true {
+	if club["has_logo"] != true || club["logo_width"] != float64(64) || club["logo_height"] != float64(32) {
 		t.Fatalf("club: %v", club)
 	}
 	version := club["version"]
@@ -80,15 +80,37 @@ func TestClubLogoRoundTrip(t *testing.T) {
 		t.Fatalf("jpeg: %d", status)
 	}
 	_, club = env.Do("GET", "/api/club", nil)
-	if club["version"] == version {
-		t.Fatalf("version did not change: %v", club)
+	if club["version"] == version || club["logo_width"] != float64(10) || club["logo_height"] != float64(10) {
+		t.Fatalf("version or dimensions did not update: %v", club)
 	}
 
 	if status, _, _ := env.Raw("DELETE", "/api/club/logo"); status != http.StatusNoContent {
 		t.Fatalf("delete: %d", status)
 	}
+	_, club = env.Do("GET", "/api/club", nil)
+	if club["has_logo"] != false || club["logo_width"] != float64(0) || club["logo_height"] != float64(0) {
+		t.Fatalf("after delete club: %v", club)
+	}
 	if status, _, _ := env.Raw("GET", "/api/club/logo"); status != http.StatusNotFound {
 		t.Fatalf("after delete: %d", status)
+	}
+}
+
+func TestClubLogoLazilyDecodesAndPersistsZeroDimensions(t *testing.T) {
+	env := apitest.NewAdmin(t)
+	if status, _, _ := env.RawBody("PUT", "/api/club/logo", "image/png", pngBytes(t, 80, 40)); status != http.StatusNoContent {
+		t.Fatalf("put: %d", status)
+	}
+	env.ClearClubLogoDimensions()
+	if w, h := env.ClubLogoDimensions(); w != 0 || h != 0 {
+		t.Fatalf("expected cleared dimensions, got %dx%d", w, h)
+	}
+	status, club := env.Do("GET", "/api/club", nil)
+	if status != http.StatusOK || club["logo_width"] != float64(80) || club["logo_height"] != float64(40) {
+		t.Fatalf("club: %d %v", status, club)
+	}
+	if w, h := env.ClubLogoDimensions(); w != 80 || h != 40 {
+		t.Fatalf("expected persisted dimensions 80x40, got %dx%d", w, h)
 	}
 }
 

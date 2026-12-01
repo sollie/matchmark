@@ -15,20 +15,54 @@
   } from "../lib/rulebook.svelte";
   import { spectatorColumns, standingsGroups, type StandingRow } from "../lib/standings";
   import { SpectatorFeed } from "../lib/spectatorFeed.svelte";
+  import { router, updateQuery } from "../lib/router.svelte";
 
   const feed = new SpectatorFeed();
   const control = feed.control;
 
   const columns = $derived(spectatorColumns(feed.standings));
 
+  function parseMatchParam(search: string): number | null {
+    const raw = new URLSearchParams(search).get("match");
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const id = Number(raw);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
+  const urlMatch = $derived(parseMatchParam(router.search));
+
   $effect(() => {
     void loadRulebook();
-    void feed.loadMatches();
+    void feed.loadMatches(parseMatchParam(window.location.search));
   });
 
   $effect(() => feed.startScreen());
 
+  $effect(() => {
+    if (control.managed || feed.matches.length === 0) return;
+    if (urlMatch !== null && feed.matches.some((c) => c.id === urlMatch)) {
+      feed.selected = urlMatch;
+      return;
+    }
+    if (feed.selected === null || !feed.matches.some((c) => c.id === feed.selected)) {
+      feed.selected =
+        (feed.matches.find((c) => c.status === "active") ?? feed.matches[0])?.id ?? null;
+    }
+    if (feed.selected !== null && urlMatch !== feed.selected) {
+      updateQuery({ match: feed.selected });
+    }
+  });
+
   $effect(() => feed.watch(feed.viewed));
+
+  function selectMatch(e: Event & { currentTarget: HTMLSelectElement }) {
+    const id = Number(e.currentTarget.value);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    feed.selected = id;
+    if (!control.managed) {
+      updateQuery({ match: id }, { push: true });
+    }
+  }
 
   const groups = $derived(
     standingsGroups(feed.standings, {
@@ -61,8 +95,9 @@
         {#each columns.segments as n (n)}<th
             class="hidden text-right sm:table-cell"
             title={segmentLabel(feed.current?.course ?? "", n)}
-            >{segmentColumn(feed.current?.course ?? "", n)}</th
-          >{/each}
+          >
+            {segmentColumn(feed.current?.course ?? "", n)}
+          </th>{/each}
         <th class="text-right">Total</th>
         {#if columns.x}<th class="text-right">X</th>{/if}
         {#if feed.finished}<th>Scorecard</th>{/if}
@@ -78,47 +113,50 @@
             !leader && "[&>td]:bg-surface",
           ]}
         >
-          <td class="text-right text-lg font-bold tabular-nums"
-            >{s.withdrawn ? "" : rank(rows, i)}</td
-          >
+          <td class="text-right text-lg font-bold tabular-nums">
+            {s.withdrawn ? "" : rank(rows, i)}
+          </td>
           <td class="text-right tabular-nums">{s.lane}</td>
-          {#if columns.names}<td class="whitespace-nowrap"
-              >{s.first_name} {s.last_name}{s.withdrawn ? " (withdrawn)" : ""}</td
-            >{/if}
-          {#if columns.class}<td class="hidden whitespace-nowrap md:table-cell"
-              >{s.classification && s.classification.value > 0
+          {#if columns.names}<td class="whitespace-nowrap">
+              {s.first_name}
+              {s.last_name}{s.withdrawn ? " (withdrawn)" : ""}
+            </td>{/if}
+          {#if columns.class}<td class="hidden whitespace-nowrap md:table-cell">
+              {s.classification && s.classification.value > 0
                 ? s.classification.name
-                : "Unclassified"}</td
-            >{/if}
+                : "Unclassified"}
+            </td>{/if}
           {#if columns.clubs}<td class="hidden whitespace-nowrap md:table-cell">{s.club}</td>{/if}
           {#if columns.countries}<td class="hidden md:table-cell">{s.country}</td>{/if}
           <td class="hidden whitespace-nowrap md:table-cell">{s.category}</td>
           {#each columns.segments as n (n)}
-            <td class="hidden text-right sm:table-cell"
-              ><SegmentCell segment={s.segments?.find((st) => st.segment === n)} /></td
-            >
+            <td class="hidden text-right sm:table-cell">
+              <SegmentCell segment={s.segments?.find((st) => st.segment === n)} />
+            </td>
           {/each}
-          <td class="text-right text-lg font-bold tabular-nums"
-            ><span class="sr-only">{s.total}</span><NumberFlow
+          <td class="text-right text-lg font-bold tabular-nums">
+            <span class="sr-only">{s.total}</span><NumberFlow
               aria-hidden="true"
               value={s.total}
               format={{ useGrouping: false }}
-            /></td
-          >
-          {#if columns.x}<td class="text-right tabular-nums"
-              ><span class="sr-only">{s.x_count}</span><NumberFlow
+            />
+          </td>
+          {#if columns.x}<td class="text-right tabular-nums">
+              <span class="sr-only">{s.x_count}</span><NumberFlow
                 aria-hidden="true"
                 value={s.x_count ?? 0}
                 format={{ useGrouping: false }}
-              /></td
-            >{/if}
-          {#if feed.finished}<td
-              >{#if !s.withdrawn}<a
+              />
+            </td>{/if}
+          {#if feed.finished}<td>
+              {#if !s.withdrawn}<a
                   class="text-link underline"
                   href={`/scorecard/${feed.viewed}/${s.lane}`}
-                  aria-label={`Scorecard for lane ${s.lane}`}>View</a
-                >{/if}</td
-            >{/if}
+                  aria-label={`Scorecard for lane ${s.lane}`}
+                >
+                  View
+                </a>{/if}
+            </td>{/if}
         </tr>
       {/each}
     </tbody>
@@ -159,11 +197,12 @@
       <span class="text-xl font-semibold">Remote control code</span>
       <strong
         class="code font-mono text-7xl font-extrabold tracking-[0.15em] text-fg sm:text-8xl min-[90rem]:text-9xl"
-        >{control.registration.code}</strong
       >
-      <span class="text-base text-muted"
-        >Enter this code in the admin Screens page to approve this screen.</span
-      >
+        {control.registration.code}
+      </strong>
+      <span class="text-base text-muted">
+        Enter this code in the admin Screens page to approve this screen.
+      </span>
     </div>
   {/if}
   {#if control.managed && feed.viewed === null}
@@ -190,7 +229,11 @@
           class="flex min-w-0 max-w-full flex-none items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 font-semibold"
         >
           <span class="shrink-0">Match</span>
-          <NativeSelect bind:value={feed.selected} class="w-80 max-w-full font-normal">
+          <NativeSelect
+            bind:value={feed.selected}
+            onchange={selectMatch}
+            class="w-80 max-w-full font-normal"
+          >
             {#each feed.matches as c (c.id)}
               <option value={c.id}>{c.name} ({c.date}, {c.status})</option>
             {/each}
@@ -207,19 +250,20 @@
             <strong class="text-lg">Finished</strong>
             <a class="text-link underline" href={`/results/${feed.viewed}`}>View results</a>
           {:else if feed.snapshot && feed.acceptance}
-            <strong class="text-lg"
-              >Segment {feed.snapshot.current_segment} of {feed.snapshot.total_segments}</strong
-            >
-            <span class="text-muted"
-              >{feed.acceptance.accepted}/{feed.acceptance.total} accepted</span
-            >
+            <strong class="text-lg">
+              Segment {feed.snapshot.current_segment} of {feed.snapshot.total_segments}
+            </strong>
+            <span class="text-muted">
+              {feed.acceptance.accepted}/{feed.acceptance.total} accepted
+            </span>
           {/if}
         </div>
         <div class="flex flex-wrap items-center gap-2">
           {#if feed.connection === "stale"}
             <Badge tone="danger">Offline</Badge>
-            {#if feed.updated}<span class="text-muted">Last update {clockTime(feed.updated)}</span
-              >{/if}
+            {#if feed.updated}<span class="text-muted">
+                Last update {clockTime(feed.updated)}
+              </span>{/if}
           {:else if feed.updated}
             <Badge tone="success">Live</Badge>
             <span class="text-muted">Updated {clockTime(feed.updated)}</span>

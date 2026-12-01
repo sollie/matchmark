@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import SiteHeader from "./SiteHeader.svelte";
+import { club } from "./club.svelte";
 import { router } from "./router.svelte";
 import { admin } from "./session.svelte";
 
@@ -10,6 +11,11 @@ afterEach(() => {
   admin.authed = false;
   admin.isAdmin = false;
   admin.canDownloadBackup = false;
+  club.name = "";
+  club.hasLogo = false;
+  club.logoWidth = 0;
+  club.logoHeight = 0;
+  club.version = 0;
 });
 
 describe("SiteHeader", () => {
@@ -28,6 +34,19 @@ describe("SiteHeader", () => {
     await user.click(screen.getByRole("button", { name: "Menu" }));
     expect(screen.getByRole("radiogroup", { name: "Mode" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+  });
+
+  it("sets explicit dimensions and high fetchpriority on the club logo", () => {
+    club.name = "Oslo PPC";
+    club.hasLogo = true;
+    club.logoWidth = 160;
+    club.logoHeight = 80;
+    club.version = 3;
+    const { container } = render(SiteHeader);
+    const logo = container.querySelector(".club-badge img");
+    expect(logo?.getAttribute("width")).toBe("160");
+    expect(logo?.getAttribute("height")).toBe("80");
+    expect(logo?.getAttribute("fetchpriority")).toBe("high");
   });
 
   describe("on admin routes", () => {

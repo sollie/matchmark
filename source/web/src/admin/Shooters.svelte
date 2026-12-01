@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { queryParams, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import Wa1500Import from "./Wa1500Import.svelte";
   import NameFields from "./NameFields.svelte";
@@ -43,32 +44,47 @@
   let merging = $state<ShooterListItem | null>(null);
   let blocked = $state<{ shooter: ShooterListItem; matches: ShooterMatch[] } | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let loadId = 0;
 
-  async function load() {
-    const q = query.trim();
+  async function load(raw = query) {
+    const id = ++loadId;
+    const q = raw.trim();
     const result = await api.GET("/api/shooters", {
       params: { query: q ? { q, limit: 100, include_archived: true } : {} },
     });
+    if (id !== loadId) return;
     if (result.data) shooters = result.data.shooters;
     else error = failure(result);
+  }
+
+  function commitSearch() {
+    const q = query.trim();
+    const before = router.search;
+    updateQuery({ q: q || null }, { push: true });
+    if (router.search === before) {
+      void load(q);
+    }
   }
 
   function onenter(e: KeyboardEvent) {
     if (e.key !== "Enter") return;
     clearTimeout(timer);
-    load();
+    commitSearch();
   }
 
   function onsearch() {
     clearTimeout(timer);
-    timer = setTimeout(load, 250);
+    timer = setTimeout(commitSearch, 250);
   }
 
   async function imported(s: Shooter) {
     importing = false;
+    clearTimeout(timer);
     query = "";
     notice = `Saved ${s.first_name} ${s.last_name}.`;
-    await load();
+    const before = router.search;
+    updateQuery({ q: null });
+    if (router.search === before) await load("");
   }
 
   async function merged(target: Shooter) {
@@ -79,7 +95,14 @@
     await load();
   }
 
-  onMount(load);
+  $effect(() => {
+    const q = queryParams().get("q") ?? "";
+    clearTimeout(timer);
+    query = q;
+    void load(q);
+  });
+
+  onDestroy(() => clearTimeout(timer));
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
