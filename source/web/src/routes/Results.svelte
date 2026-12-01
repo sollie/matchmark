@@ -108,6 +108,8 @@
 </script>
 
 <main
+  id="main-content"
+  tabindex="-1"
   class="mx-auto w-full max-w-5xl px-4 py-4 print:max-w-none print:p-0 min-[1440px]:max-w-none min-[1440px]:px-10 min-[1440px]:text-lg"
 >
   <div class="flex flex-col gap-3 print:hidden">

@@ -36,7 +36,11 @@
   }
 </script>
 
-<main class="mx-auto flex max-w-md flex-col gap-5 p-4 pt-8 sm:pt-12">
+<main
+  id="main-content"
+  tabindex="-1"
+  class="mx-auto flex max-w-md flex-col gap-5 p-4 pt-8 sm:pt-12"
+>
   <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
     <div class="mb-3 flex justify-center">
       <img

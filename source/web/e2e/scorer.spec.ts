@@ -421,4 +421,24 @@ test.describe("pairing and scorer device", () => {
     await lane1.getByRole("button", { name: "Accept" }).click();
     await expect(lane1.getByText("Result accepted", { exact: true })).toBeVisible();
   });
+
+  test("the scorer scroll container has bottom scroll padding matching the sticky bar", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const pairing = await createPairing(admin, match.id, 1);
+    const scorer = await openDevice(pairing.token);
+    await scorer.setViewportSize({ width: 393, height: 659 });
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+
+    const { scrollPaddingBottom, summaryHeight } = await scorer.evaluate(() => ({
+      scrollPaddingBottom: parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingBottom,
+      ),
+      summaryHeight: document.querySelector(".summary")?.getBoundingClientRect().height ?? 0,
+    }));
+    expect(summaryHeight).toBeGreaterThan(0);
+    expect(scrollPaddingBottom).toBeGreaterThanOrEqual(summaryHeight);
+  });
 });

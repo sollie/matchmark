@@ -55,7 +55,7 @@
       }}
       bind:ref={content}
       class={cn(
-        "fixed top-1/2 left-1/2 z-51 max-h-[calc(100dvh-1.5rem)] w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-border bg-surface p-4 text-fg shadow-overlay motion-safe:data-[state=open]:animate-[dialog-in_150ms_ease-out]",
+        "fixed top-1/2 left-1/2 z-51 max-h-[calc(100dvh-1.5rem)] w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-xl border border-border bg-surface p-4 text-fg shadow-overlay motion-safe:data-[state=open]:animate-[dialog-in_150ms_ease-out]",
         className,
       )}
     >

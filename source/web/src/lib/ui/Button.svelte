@@ -2,7 +2,7 @@
   import { tv, type VariantProps } from "tailwind-variants";
 
   export const buttonVariants = tv({
-    base: "inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent font-semibold whitespace-nowrap no-underline outline-offset-2 transition-colors focus-visible:outline-3 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 motion-safe:active:scale-[0.98] motion-safe:transition-transform",
+    base: "inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent font-semibold whitespace-nowrap no-underline outline-offset-2 transition-[background-color,border-color,color] focus-visible:outline-3 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 motion-safe:scale-100 motion-safe:transition-[background-color,border-color,color,scale] motion-safe:active:scale-[0.98]",
     variants: {
       variant: {
         primary: "bg-brand text-on-brand hover:bg-brand-hover",
