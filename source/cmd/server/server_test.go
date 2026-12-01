@@ -124,6 +124,71 @@ func TestSPAHandlerWithoutBuild(t *testing.T) {
 	}
 }
 
+func TestSecurityHeaders(t *testing.T) {
+	dist := fstest.MapFS{
+		"index.html":    {Data: []byte("<!DOCTYPE html><html><body>app</body></html>")},
+		"theme-init.js": {Data: []byte("(() => {})();")},
+		"assets/app.js": {Data: []byte("console.log('ok')")},
+	}
+	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	})
+	srv := httptest.NewServer(securityHeaders(spaHandler(dist, api)))
+	defer srv.Close()
+
+	wantCSP := strings.Join([]string{
+		"default-src 'self'",
+		"script-src 'self'",
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob:",
+		"frame-src 'self' blob:",
+		"object-src 'none'",
+		"frame-ancestors 'none'",
+		"base-uri 'self'",
+	}, "; ")
+
+	cases := []struct {
+		name, method, path string
+		status             int
+	}{
+		{"spa root", http.MethodGet, "/", http.StatusOK},
+		{"spa route fallback", http.MethodGet, "/matches/3", http.StatusOK},
+		{"theme bootstrap asset", http.MethodGet, "/theme-init.js", http.StatusOK},
+		{"js asset", http.MethodGet, "/assets/app.js", http.StatusOK},
+		{"missing asset", http.MethodGet, "/assets/missing.js", http.StatusNotFound},
+		{"api get", http.MethodGet, "/api/health", http.StatusOK},
+		{"api post", http.MethodPost, "/api/matches", http.StatusOK},
+		{"spa method not allowed", http.MethodPost, "/other", http.StatusMethodNotAllowed},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(tc.method, srv.URL+tc.path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.status)
+			}
+			if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
+			}
+			if got := resp.Header.Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
+				t.Errorf("Referrer-Policy = %q, want %q", got, "strict-origin-when-cross-origin")
+			}
+			if got := resp.Header.Get("Content-Security-Policy"); got != wantCSP {
+				t.Errorf("Content-Security-Policy = %q, want %q", got, wantCSP)
+			}
+		})
+	}
+}
+
 func TestLoadConfigReplication(t *testing.T) {
 	tests := []struct {
 		name     string
