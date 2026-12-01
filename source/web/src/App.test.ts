@@ -34,6 +34,14 @@ function createMockLoaders(
   } satisfies RouteLoaders;
 }
 
+function expectMainLandmark(child?: HTMLElement): HTMLElement {
+  const main = screen.getByRole("main");
+  expect(main.getAttribute("id")).toBe("main-content");
+  expect(main.getAttribute("tabindex")).toBe("-1");
+  if (child) expect(main.contains(child)).toBe(true);
+  return main;
+}
+
 let originalFetch: typeof fetch;
 let originalMatchMedia: typeof window.matchMedia;
 
@@ -76,9 +84,7 @@ describe("App lazy route loading", () => {
 
     render(App, { loaders });
 
-    const main = screen.getByRole("main");
-    expect(main.getAttribute("id")).toBe("main-content");
-    expect(main.getAttribute("tabindex")).toBe("-1");
+    const main = expectMainLandmark();
     expect(within(main).getByRole("status").textContent).toContain("Loading…");
     expect(loaders.spectator).toHaveBeenCalledTimes(1);
     expect(loaders.admin).not.toHaveBeenCalled();
@@ -205,10 +211,7 @@ describe("App lazy route loading", () => {
     pending.reject(new TypeError("Failed to fetch dynamically imported module"));
 
     const alert = await screen.findByRole("alert");
-    const main = screen.getByRole("main");
-    expect(main.getAttribute("id")).toBe("main-content");
-    expect(main.getAttribute("tabindex")).toBe("-1");
-    expect(main.contains(alert)).toBe(true);
+    expectMainLandmark(alert);
     expect(reload).not.toHaveBeenCalled();
 
     const reloadButton = within(alert).getByRole("button", { name: "Reload" });
@@ -231,10 +234,7 @@ describe("App lazy route loading", () => {
     expect(reload).not.toHaveBeenCalled();
 
     const alert = await screen.findByRole("alert");
-    const main = screen.getByRole("main");
-    expect(main.getAttribute("id")).toBe("main-content");
-    expect(main.getAttribute("tabindex")).toBe("-1");
-    expect(main.contains(alert)).toBe(true);
+    expectMainLandmark(alert);
     expect(within(alert).getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 

@@ -103,7 +103,7 @@
 >
   Skip to main content
 </a>
-{#if router.path !== "/score"}<SiteHeader />{/if}
+{#if kind !== "scorer"}<SiteHeader />{/if}
 <Toaster />
 
 <div class="flex-1">
@@ -125,4 +125,4 @@
   {/if}
 </div>
 
-{#if router.path !== "/score"}<Footer />{/if}
+{#if kind !== "scorer"}<Footer />{/if}
