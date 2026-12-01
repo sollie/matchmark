@@ -510,3 +510,127 @@ describe("Spectator remote control", () => {
     expect(localStorage.getItem(key)).toBeNull();
   });
 });
+
+describe("Spectator URL match sync", () => {
+  const key = "matchmark.screen";
+  let screenSend: ((data: unknown) => void) | null;
+  let streamedIds: number[];
+
+  function installMulti() {
+    streamedIds = [];
+    stubFetch((call) =>
+      call.path === "/api/rulebook"
+        ? { body: { courses: [], rings: [] } }
+        : call.path === "/api/spectator/matches"
+          ? {
+              body: {
+                matches: [
+                  {
+                    id: 7,
+                    name: "First Match",
+                    date: "2026-05-01",
+                    course: "150",
+                    status: "active",
+                  },
+                  {
+                    id: 9,
+                    name: "Second Match",
+                    date: "2026-05-02",
+                    course: "150",
+                    status: "active",
+                  },
+                ],
+              },
+            }
+          : undefined,
+    );
+    const previous = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const path = new URL(request.url).pathname;
+      const matchStream = /^\/api\/spectator\/matches\/(\d+)\/stream$/.exec(path);
+      if (matchStream) {
+        streamedIds.push(Number(matchStream[1]));
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return Promise.resolve(
+          new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+        );
+      }
+      if (path === "/api/spectator/screens/stream") {
+        const enc = new TextEncoder();
+        let controller!: ReadableStreamDefaultController<Uint8Array>;
+        const body = new ReadableStream<Uint8Array>({ start: (c) => (controller = c) });
+        screenSend = (data) =>
+          controller.enqueue(enc.encode(`event: snapshot\ndata: ${JSON.stringify(data)}\n\n`));
+        return Promise.resolve(
+          new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+        );
+      }
+      return previous(input, init);
+    }) as typeof fetch;
+  }
+
+  function resetScreen() {
+    screenControl.stop();
+    const stored = localStorage.getItem(key);
+    screenControl.registration = stored ? JSON.parse(stored) : null;
+    screenControl.assignment = null;
+    screenControl.connection = "connecting";
+    screenControl.notice = "";
+    screenControl.error = "";
+    screenControl.busy = false;
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    screenSend = null;
+    history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    resetScreen();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    screenControl.stop();
+    history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+
+  it("reads ?match= on load, pushes on selection change, and restores on popstate", async () => {
+    history.replaceState(null, "", "/?match=9");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    installMulti();
+    render(Spectator);
+
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("9"));
+    expect(streamedIds).toEqual([9]);
+
+    await userEvent.selectOptions(select, "7");
+    expect(window.location.search).toBe("?match=7");
+    await waitFor(() => expect(streamedIds).toEqual([9, 7]));
+
+    history.replaceState(null, "", "/?match=9");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await waitFor(() => expect(select.value).toBe("9"));
+    await waitFor(() => expect(streamedIds).toEqual([9, 7, 9]));
+  });
+
+  it("ignores ?match= on a managed screen and obeys control room assignment", async () => {
+    localStorage.setItem(key, JSON.stringify({ token: "tok", code: "ABC234" }));
+    history.replaceState(null, "", "/?match=9");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    resetScreen();
+    installMulti();
+    render(Spectator);
+
+    await waitFor(() => expect(screenSend).not.toBeNull());
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText("Waiting for a match")).toBeTruthy();
+    expect(streamedIds).toEqual([]);
+
+    screenSend!({ state: "match", match_id: 7, approved: true });
+    await waitFor(() => expect(streamedIds).toEqual([7]));
+    expect(window.location.search).toBe("?match=9");
+  });
+});
