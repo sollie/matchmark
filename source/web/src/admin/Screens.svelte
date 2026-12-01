@@ -7,6 +7,7 @@
   import type { components } from "../lib/api/schema";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -25,6 +26,7 @@
   let allMatch = $state("");
   let renaming = $state<number | null>(null);
   let newName = $state("");
+  let pendingRemove = $state<Screen | null>(null);
   const command = new Command(load);
 
   async function load() {
@@ -154,9 +156,9 @@
         </NativeSelect>
       </Field>
       <div>
-        <Button type="submit" variant="secondary" disabled={screens.length === 0}
-          >Apply to all screens</Button
-        >
+        <Button type="submit" variant="secondary" disabled={screens.length === 0}>
+          Apply to all screens
+        </Button>
       </div>
     </form>
   </div>
@@ -179,19 +181,19 @@
                     <Input bind:value={newName} maxlength={60} required />
                   </Field>
                   <Button type="submit" size="sm">Save</Button>
-                  <Button variant="secondary" size="sm" onclick={() => (renaming = null)}
-                    >Cancel</Button
-                  >
+                  <Button variant="secondary" size="sm" onclick={() => (renaming = null)}>
+                    Cancel
+                  </Button>
                 </form>
               {:else}
                 <span class="font-semibold">{s.name}</span>
               {/if}
             </td>
-            <td
-              ><Badge tone={s.online ? "success" : "neutral"}
-                >{s.online ? "Online" : "Offline"}</Badge
-              ></td
-            >
+            <td>
+              <Badge tone={s.online ? "success" : "neutral"}>
+                {s.online ? "Online" : "Offline"}
+              </Badge>
+            </td>
             <td class="min-w-56">
               <NativeSelect
                 aria-label="Match for {s.name}"
@@ -215,9 +217,13 @@
                   onclick={() => {
                     renaming = s.id;
                     newName = s.name;
-                  }}>Rename</Button
+                  }}
                 >
-                <Button variant="danger" size="sm" onclick={() => remove(s)}>Remove</Button>
+                  Rename
+                </Button>
+                <Button variant="danger" size="sm" onclick={() => (pendingRemove = s)}>
+                  Remove
+                </Button>
               </span>
             </td>
           </tr>
@@ -226,3 +232,18 @@
     </Table>
   {/if}
 </div>
+
+{#if pendingRemove}
+  {@const target = pendingRemove}
+  <ConfirmDialog
+    title={`Remove screen "${target.name}"?`}
+    description="The display will leave remote control and will need to be approved again to reconnect."
+    confirmLabel="Remove"
+    onconfirm={async () => {
+      const targetScreen = target;
+      pendingRemove = null;
+      await remove(targetScreen);
+    }}
+    oncancel={() => (pendingRemove = null)}
+  />
+{/if}

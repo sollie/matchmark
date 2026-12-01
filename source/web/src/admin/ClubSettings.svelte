@@ -86,6 +86,7 @@
   }
 
   let pendingDelete = $state<Range | null>(null);
+  let confirmingRemoveLogo = $state(false);
 
   function deleteRange(range: Range) {
     pendingDelete = null;
@@ -314,7 +315,11 @@
           height={club.logoHeight || undefined}
           alt="Current club logo"
         />
-        <div><Button variant="secondary" onclick={removeLogo}>Remove logo</Button></div>
+        <div>
+          <Button variant="secondary" onclick={() => (confirmingRemoveLogo = true)}>
+            Remove logo
+          </Button>
+        </div>
       {:else}
         <p class="m-0 text-muted">No logo uploaded.</p>
       {/if}
@@ -342,5 +347,18 @@
     confirmLabel="Delete"
     onconfirm={async () => void (await deleteRange(target))}
     oncancel={() => (pendingDelete = null)}
+  />
+{/if}
+
+{#if confirmingRemoveLogo}
+  <ConfirmDialog
+    title="Remove club logo?"
+    description="This permanently deletes the club logo from results, PDFs and scorecards."
+    confirmLabel="Remove logo"
+    onconfirm={async () => {
+      confirmingRemoveLogo = false;
+      await removeLogo();
+    }}
+    oncancel={() => (confirmingRemoveLogo = false)}
   />
 {/if}

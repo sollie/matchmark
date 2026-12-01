@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Scorer from "./Scorer.svelte";
 import { stubFetch } from "../test/fetch";
@@ -413,5 +413,88 @@ describe("Scorer", () => {
       expect.stringContaining("Ring counts must add up to"),
       expect.anything(),
     );
+  });
+
+  it("requires confirmation before unpairing a device", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    await user.click(screen.getByRole("button", { name: "Unpair device" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(localStorage.getItem("mm_device_token")).toBe("device-token");
+    expect(within(dialog).queryByText(/unsaved/i)).toBeNull();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem("mm_device_token")).toBe("device-token");
+
+    await user.click(screen.getByRole("button", { name: "Unpair device" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Unpair device" }));
+    await screen.findByText("Open a pairing link from the admin to score a lane.");
+    expect(localStorage.getItem("mm_device_token")).toBeNull();
+  });
+
+  it("warns about lost unsaved counts when confirming Unpair device", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    await user.click(screen.getByRole("button", { name: "Increase X" }));
+    await user.click(screen.getByRole("button", { name: "Unpair device" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/unsaved/i)).toBeTruthy();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("X count")).toHaveProperty("value", "1");
+  });
+
+  it("warns before unload when unsaved counts exist and clears the guard after saving or clearing", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    const dispatchUnload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(dispatchUnload()).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Increase X" }));
+    expect(dispatchUnload()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Decrease X" }));
+    expect(dispatchUnload()).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Increase X" }));
+    expect(dispatchUnload()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(dispatchUnload()).toBe(false));
+  });
+
+  it("removes the beforeunload guard after unpairing with unsaved counts", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    const dispatchUnload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    await user.click(screen.getByRole("button", { name: "Increase X" }));
+    expect(dispatchUnload()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Unpair device" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Unpair device" }));
+    await screen.findByText("Open a pairing link from the admin to score a lane.");
+    expect(dispatchUnload()).toBe(false);
   });
 });
