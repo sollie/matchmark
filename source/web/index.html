@@ -1,17 +1,14 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme-init.js"></script>
+    <meta name="text-scale" content="scale" />
     <meta name="theme-color" content="#0f172a" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/brand/favicon.ico" sizes="48x48" />
-    <script>
-      try {
-        var t = localStorage.getItem("matchmark-theme");
-        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
-    </script>
     <link rel="stylesheet" href="/src/app.css" />
     <title translate="no">MatchMark</title>
   </head>

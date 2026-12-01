@@ -68,6 +68,7 @@
           name="username"
           bind:value={username}
           autocomplete="username"
+          enterkeyhint="next"
           autocorrect="off"
           autocapitalize="none"
           spellcheck={false}
@@ -79,6 +80,7 @@
         name="password"
         bind:value={password}
         autocomplete="current-password"
+        enterkeyhint="done"
         required
       />
       <Button type="submit" {busy}>Sign in</Button>

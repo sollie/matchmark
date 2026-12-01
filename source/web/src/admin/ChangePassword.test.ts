@@ -53,4 +53,59 @@ describe("ChangePassword", () => {
     expect(lengthStatus.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe("✓");
     expect(matchStatus.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe("✓");
   });
+
+  it("sets enterkeyhint on password inputs", () => {
+    render(ChangePassword);
+    expect(screen.getByLabelText("Current password").getAttribute("enterkeyhint")).toBe("next");
+    expect(screen.getByLabelText("New password").getAttribute("enterkeyhint")).toBe("next");
+    expect(screen.getByLabelText("Confirm new password").getAttribute("enterkeyhint")).toBe("done");
+  });
+
+  it("defers confirmation mismatch errors until blur and clears them immediately on input", async () => {
+    const user = userEvent.setup();
+    render(ChangePassword);
+    const next = screen.getByLabelText("New password");
+    const confirm = screen.getByLabelText("Confirm new password");
+
+    await user.type(next, "new-valid-password-5678");
+    await user.type(confirm, "new-valid");
+
+    expect(confirm.getAttribute("aria-invalid")).toBeNull();
+    expect(confirm.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText("Passwords do not match")).toBeNull();
+
+    await user.tab();
+
+    const mismatch = screen.getByText("Passwords do not match");
+    expect(mismatch.id).toBeTruthy();
+    expect(confirm.getAttribute("aria-invalid")).toBe("true");
+    expect(confirm.getAttribute("aria-describedby")).toBe(mismatch.id);
+
+    await user.type(confirm, "-password-5678");
+
+    expect(screen.queryByText("Passwords do not match")).toBeNull();
+    expect(screen.getByText(/Passwords match/)).toBeTruthy();
+    expect(confirm.getAttribute("aria-invalid")).toBeNull();
+    expect(confirm.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("shows confirmation mismatch on submit without prior blur and focuses the field", async () => {
+    const user = userEvent.setup();
+    render(ChangePassword);
+    await user.type(screen.getByLabelText("Current password"), "current-password-1234");
+    await user.type(screen.getByLabelText("New password"), "new-valid-password-5678");
+    const confirm = screen.getByLabelText("Confirm new password");
+    await user.type(confirm, "different-password-5678");
+
+    expect(confirm.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByText("Passwords do not match")).toBeNull();
+
+    await user.keyboard("{Enter}");
+
+    const mismatch = await screen.findByText("Passwords do not match");
+    expect(mismatch.id).toBeTruthy();
+    expect(confirm.getAttribute("aria-invalid")).toBe("true");
+    expect(confirm.getAttribute("aria-describedby")).toBe(mismatch.id);
+    expect(document.activeElement).toBe(confirm);
+  });
 });

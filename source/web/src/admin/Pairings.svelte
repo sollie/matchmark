@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
+  import Copy from "@lucide/svelte/icons/copy";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
   import { Command } from "../lib/command.svelte";
@@ -14,6 +16,7 @@
   import Input from "../lib/ui/Input.svelte";
   import NativeSelect from "../lib/ui/NativeSelect.svelte";
   import Table from "../lib/ui/Table.svelte";
+  import { cn } from "../lib/ui/utils";
 
   type Pairing = components["schemas"]["Pairing"];
   type EntryWithSegments = components["schemas"]["EntryWithSegments"];
@@ -35,6 +38,10 @@
   let issued = $state<{ lane: number; url: string; svg: string } | null>(null);
   let pairing = $state(false);
   let pendingRevoke = $state<Pairing | null>(null);
+  let copyState = $state<"idle" | "copied" | "failed">("idle");
+  let copyStatus = $state("");
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastAnnouncement = "";
   const command = new Command(load);
 
   const active = $derived(pairings.filter((p) => !p.revoked).length);
@@ -51,7 +58,44 @@
     else command.fail(failure(result));
   }
 
+  function resetCopy() {
+    clearTimeout(copyTimer);
+    copyTimer = undefined;
+    copyState = "idle";
+    copyStatus = "";
+  }
+
+  function announceCopy(ok: boolean) {
+    let message = ok
+      ? "Pairing link copied."
+      : "Copy failed. Select the link and copy it manually.";
+    if (message === lastAnnouncement) message += "\u00A0";
+    lastAnnouncement = message;
+    copyState = ok ? "copied" : "failed";
+    copyStatus = message;
+    if (ok) {
+      copyTimer = setTimeout(() => {
+        copyState = "idle";
+        copyStatus = "";
+        copyTimer = undefined;
+      }, 2500);
+    }
+  }
+
+  async function copyPairingUrl() {
+    if (!issued) return;
+    resetCopy();
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(issued.url);
+      announceCopy(true);
+    } catch {
+      announceCopy(false);
+    }
+  }
+
   onMount(load);
+  onDestroy(resetCopy);
 
   async function pair(e: SubmitEvent) {
     e.preventDefault();
@@ -66,6 +110,7 @@
         undefined,
         async (data) => {
           const url = pairingUrl(data.token);
+          resetCopy();
           issued = { lane: data.lane, url, svg: qrSvg(url) };
           await load();
         },
@@ -124,17 +169,47 @@
       >
         {@html issued.svg}
       </div>
-      <Field label="Pairing link">
-        <Input
-          name="pairing_url"
-          readonly
-          spellcheck={false}
-          translate="no"
-          value={issued.url}
-          onfocus={(e) => e.currentTarget.select()}
-        />
-      </Field>
-      <div><Button variant="secondary" onclick={() => (issued = null)}>Hide</Button></div>
+      <div class="flex flex-wrap items-end gap-2">
+        <Field label="Pairing link" class="min-w-0 flex-1">
+          <Input
+            name="pairing_url"
+            readonly
+            spellcheck={false}
+            translate="no"
+            value={issued.url}
+            onfocus={(e) => e.currentTarget.select()}
+          />
+        </Field>
+        <Button variant="secondary" onclick={copyPairingUrl}>
+          {#if copyState === "copied"}
+            <Check class="size-4 shrink-0" aria-hidden="true" />
+          {:else}
+            <Copy class="size-4 shrink-0" aria-hidden="true" />
+          {/if}
+          Copy link
+        </Button>
+      </div>
+      <p
+        role="status"
+        class={cn(
+          "m-0 min-h-5 text-sm motion-safe:transition-opacity",
+          copyStatus ? "opacity-100" : "opacity-0",
+          copyState === "failed" ? "text-danger-fg" : "text-success-fg",
+        )}
+      >
+        {copyStatus}
+      </p>
+      <div>
+        <Button
+          variant="secondary"
+          onclick={() => {
+            resetCopy();
+            issued = null;
+          }}
+        >
+          Hide
+        </Button>
+      </div>
     </div>
   {/if}
 

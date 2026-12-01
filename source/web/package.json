@@ -14,6 +14,7 @@
     "format:check": "prettier --check src e2e"
   },
   "dependencies": {
+    "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.82.0",
     "@number-flow/svelte": "^0.4.2",
     "@tailwindcss/vite": "^4.3.5",

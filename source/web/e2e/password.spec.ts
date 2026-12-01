@@ -74,8 +74,13 @@ test.describe("change password", () => {
     await expect(page.getByText("16 characters or more")).toBeVisible();
 
     await confirm.fill("a-long");
+    await expect(page.getByText("Passwords do not match")).toHaveCount(0);
+    await expect(confirm).not.toHaveAttribute("aria-invalid", "true");
+    await confirm.blur();
     await expect(page.getByText("Passwords do not match")).toBeVisible();
+    await expect(confirm).toHaveAttribute("aria-invalid", "true");
     await confirm.fill("a-long-enough-password");
     await expect(page.getByText("Passwords match")).toBeVisible();
+    await expect(confirm).not.toHaveAttribute("aria-invalid", "true");
   });
 });

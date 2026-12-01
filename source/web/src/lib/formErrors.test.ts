@@ -36,4 +36,25 @@ describe("form errors", () => {
 
     form.remove();
   });
+
+  it("focuses the first editable segment when a date picker group is invalid", () => {
+    const form = document.createElement("form");
+    const group = document.createElement("div");
+    group.setAttribute("data-date-field-input", "");
+    group.setAttribute("aria-invalid", "true");
+    const year = document.createElement("span");
+    year.setAttribute("role", "spinbutton");
+    year.setAttribute("tabindex", "0");
+    const month = document.createElement("span");
+    month.setAttribute("role", "spinbutton");
+    month.setAttribute("tabindex", "0");
+    group.append(year, month);
+    form.append(group);
+    document.body.append(form);
+
+    focusFirstInvalid(form);
+    expect(document.activeElement).toBe(year);
+
+    form.remove();
+  });
 });

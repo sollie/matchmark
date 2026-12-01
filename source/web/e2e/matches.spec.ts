@@ -6,8 +6,10 @@ import {
   createMatch,
   createPairing,
   createShooter,
+  dateField,
   entryCard,
   expect,
+  fillDate,
   openMatch,
   row,
   section,
@@ -87,18 +89,18 @@ test.describe("matches", () => {
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Create match" }) });
 
-    await expect(form.getByLabel("Date", { exact: true })).toHaveAttribute("type", "date");
-    await expect(form.getByLabel("Date", { exact: true })).toHaveValue(todayIso());
+    const date = dateField(form, "Date");
+    await expect(date).toHaveText(todayIso());
     await form.getByLabel("Name", { exact: true }).fill(name);
-    await form.getByLabel("Date", { exact: true }).fill("");
+    await fillDate(page, "Date", "", form);
     await page.getByRole("button", { name: "Create match" }).click();
 
     await expect(page).toHaveURL(/\/admin$/);
     await expect(form.getByText("Enter a date as YYYY-MM-DD.")).toBeVisible();
-    await expect(form.getByLabel("Date", { exact: true })).toBeFocused();
+    await expect(date.locator('[data-segment="year"]')).toBeFocused();
     await expect(row(page, name)).toHaveCount(0);
 
-    await form.getByLabel("Date", { exact: true }).fill("2026-10-19");
+    await fillDate(page, "Date", "2026-10-19", form);
     await page.getByRole("button", { name: "Create match" }).click();
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.getByText("2026-10-19")).toBeVisible();
@@ -261,7 +263,7 @@ test.describe("matches", () => {
     await page.getByRole("button", { name: "Edit match" }).click();
     const form = page.getByRole("form", { name: "Edit match" });
     await form.getByLabel("Name").fill(name);
-    await form.getByLabel("Date").fill("2026-10-19");
+    await fillDate(page, "Date", "2026-10-19", form);
     await choose(page, "Course of fire", target.label, form);
     await form.getByRole("button", { name: "Save" }).click();
 
@@ -285,11 +287,11 @@ test.describe("matches", () => {
 
     await page.getByRole("button", { name: "Edit match" }).click();
     const form = page.getByRole("form", { name: "Edit match" });
-    await expect(form.getByLabel("Date")).toHaveAttribute("type", "date");
-    await form.getByLabel("Date").fill("");
+    const date = dateField(form, "Date");
+    await fillDate(page, "Date", "", form);
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form.getByText("Enter a date as YYYY-MM-DD.")).toBeVisible();
-    await expect(form.getByLabel("Date")).toBeFocused();
+    await expect(date.locator('[data-segment="year"]')).toBeFocused();
     await expect(page.getByRole("heading", { name: match.name })).toBeVisible();
   });
 
@@ -318,7 +320,7 @@ test.describe("matches", () => {
       await openMatch(page, match.id);
       await page.getByRole("button", { name: "Edit match" }).click();
       const form = page.getByRole("form", { name: "Edit match" });
-      await expect(form.getByLabel("Date")).toBeDisabled();
+      await expect(dateField(form, "Date")).toHaveAttribute("aria-disabled", "true");
       await expect(form.getByLabel("Course of fire")).toBeDisabled();
       const name = `Renamed ${status} ${Date.now()}`;
       await form.getByLabel("Name").fill(name);
