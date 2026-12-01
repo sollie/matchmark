@@ -84,6 +84,7 @@
           name="current_password"
           bind:value={current}
           autocomplete="current-password"
+          enterkeyhint="next"
           required
         />
         <div class="flex flex-col gap-1">
@@ -92,6 +93,7 @@
             name="new_password"
             bind:value={next}
             autocomplete="new-password"
+            enterkeyhint="next"
             minlength={minLength}
             maxlength={128}
             required
@@ -111,6 +113,7 @@
             name="confirm_password"
             bind:value={confirm}
             autocomplete="new-password"
+            enterkeyhint="done"
             aria-invalid={mismatch ? "true" : undefined}
             minlength={minLength}
             maxlength={128}
