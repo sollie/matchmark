@@ -28,7 +28,7 @@ Locate controls in e2e tests by accessible name; Bits UI parts keep correct role
 
 ## Tokens
 
-All colours, radii, type sizes and shadows are defined once in `src/tokens.css`. The palette uses `light-dark()`, so no `dark:` variants are needed; Mode (`data-theme` on `<html>`, set from `matchmark-theme`) only switches `color-scheme`.
+All colours, radii, type sizes and shadows are defined once in `src/tokens.css`. The palette uses `light-dark()` (supported by the Baseline 2024 / Safari 17.5+ browser support policy), so no `dark:` variants or `@media (prefers-color-scheme: dark)` token fallbacks are needed; Mode (`data-theme` on `<html>` and `<meta name="color-scheme">`, set from `matchmark-theme`) only switches `color-scheme`.
 
 - Colour utilities: `bg-bg`, `bg-surface`, `bg-surface-alt`, `border-border`, `text-fg`, `text-muted`, `text-link`, `bg-brand`, `text-on-brand`, `bg-brand-tint`, `bg-danger`, `text-on-danger`, `bg-header` with `text-header-fg` (also `outline-header-fg`, `bg-header-fg/10`) on the dark header, `bg-overlay` for modal backdrops, status pairs `bg-success-bg text-success-fg` (also `warning`, `danger`, `neutral`), and `outline-focus`. The default Tailwind palette is removed; use only these.
 - Literal `bg-white` is allowed only where a white surface is functional in both modes: the pairing QR code card (scanners need dark modules on white) and the Scorecard image and print view (the image is rendered on white). Everything else uses tokens.

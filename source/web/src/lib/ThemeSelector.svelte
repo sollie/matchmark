@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { theme, setTheme, type Theme } from "./theme.svelte";
+  import { theme, systemScheme, setTheme, type Theme } from "./theme.svelte";
 
-  const options: { value: Theme; label: string }[] = [
-    { value: "auto", label: "Auto" },
+  const options = $derived<{ value: Theme; label: string }[]>([
+    { value: "auto", label: systemScheme.value === "dark" ? "Auto (Dark)" : "Auto (Light)" },
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
-  ];
+  ]);
 </script>
 
 <div
@@ -14,10 +14,10 @@
   aria-label="Mode"
 >
   <span class="text-sm font-semibold text-muted" aria-hidden="true">Mode</span>
-  <div class="flex flex-1 gap-1">
+  <div class="flex flex-1 flex-wrap gap-1">
     {#each options as option (option.value)}
       <label
-        class="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md border border-border px-2 text-fg has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+        class="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md border border-border px-2 text-center text-fg has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
       >
         <input
           class="absolute inset-0 m-0 cursor-pointer opacity-0"
