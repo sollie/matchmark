@@ -229,15 +229,19 @@
               const s = b.shooter;
               blocked = null;
               setArchived(s, !s.archived);
-            }}>{b.shooter.archived ? "Unarchive" : "Archive"}</Button
+            }}
           >
+            {b.shooter.archived ? "Unarchive" : "Archive"}
+          </Button>
           <Button
             variant="secondary"
             onclick={() => {
               merging = b.shooter;
               blocked = null;
-            }}>Merge into…</Button
+            }}
           >
+            Merge into…
+          </Button>
           <Button onclick={() => (blocked = null)}>Close</Button>
         </div>
       </div>
@@ -268,7 +272,14 @@
 
   <Table label="Shooters list">
     <thead>
-      <tr><th>Name</th><th>Country</th><th>Club</th><th>WAID</th><th>Entries</th><th></th></tr>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Country</th>
+        <th scope="col">Club</th>
+        <th scope="col">WAID</th>
+        <th scope="col">Entries</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
     </thead>
     <tbody>
       {#each shooters as s (s.id)}
@@ -292,8 +303,10 @@
                 variant="secondary"
                 size="sm"
                 aria-expanded={expanded === s.id}
-                onclick={() => toggleMatches(s)}>{entriesLabel(s.entry_count)}</Button
+                onclick={() => toggleMatches(s)}
               >
+                {entriesLabel(s.entry_count)}
+              </Button>
               {#if expanded === s.id}
                 <ul class="m-0 mt-2 list-disc pl-5">
                   {#each matches as m (m.id)}
@@ -311,24 +324,25 @@
             <div class="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onclick={() => edit(s)}>Edit</Button>
               {#if s.archived}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}
-                  >Unarchive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}>
+                  Unarchive
+                </Button>
               {:else}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}
-                  >Archive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}>
+                  Archive
+                </Button>
               {/if}
-              <Button variant="secondary" size="sm" onclick={() => (merging = s)}
-                >Merge into…</Button
-              >
+              <Button variant="secondary" size="sm" onclick={() => (merging = s)}>
+                Merge into…
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
                 aria-disabled={s.entry_count > 0 ? "true" : undefined}
                 onclick={() => (s.entry_count > 0 ? explainBlocked(s) : (pendingDelete = s))}
-                >Delete</Button
               >
+                Delete
+              </Button>
             </div>
           </td>
         </tr>

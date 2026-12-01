@@ -13,6 +13,7 @@ import {
 async function openShooters(page: Page) {
   await page.goto("/admin/shooters");
   await expect(page.getByRole("heading", { name: "Shooters" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Actions" })).toBeAttached();
 }
 
 test.describe("shooters", () => {

@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { entryCommands } from "../lib/entries";
   import { EntryEditor, ringKeys, storedKey } from "../lib/entryEditing.svelte";
-  import { courseCategories, segmentColumn, segmentLabel } from "../lib/rulebook.svelte";
+  import { courseCategories, segmentLabel } from "../lib/rulebook.svelte";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
   import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
@@ -51,7 +51,6 @@
     commands: () => commands,
   });
   const entered = $derived(entries.map((e) => e.shooter_id));
-  const segmentNumbers = $derived(entries[0]?.segments.map((s) => s.segment_number) ?? []);
   const shooterName = (id: number) => {
     const s = shooters.find((x) => x.id === id) ?? imported.find((x) => x.id === id);
     return s ? `${s.first_name} ${s.last_name}` : `#${id}`;
@@ -122,8 +121,6 @@
     await restoreFocus();
     if (andLock) await editor.lock(saved.entry, saved.segment);
   }
-
-  const cell = "block p-0";
 </script>
 
 <section class="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 shadow-card">
@@ -177,8 +174,9 @@
         <a
           href="/admin/shooters"
           class="inline-flex min-h-11 items-center text-link outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
-          >Manage shooters</a
         >
+          Manage shooters
+        </a>
       </div>
     </form>
     {#if importQuery !== null}
@@ -190,27 +188,18 @@
     {/if}
   {/if}
 
-  <table class="block w-full">
-    <thead class="sr-only">
-      <tr>
-        <th>Lane</th><th>Shooter</th><th>Category</th><th>Class</th><th>Remarks</th>
-        {#each segmentNumbers as n (n)}<th title={segmentLabel(course, n)}
-            >{segmentColumn(course, n)}</th
-          >{/each}
-        <th>Actions</th>
-      </tr>
-    </thead>
-    <tbody class="flex flex-col gap-3">
+  {#if ordered.length > 0}
+    <ul role="list" aria-label="Entries" class="m-0 flex list-none flex-col gap-3 p-0">
       {#each ordered as entry (entry.id)}
         {@const name = shooterName(entry.shooter_id)}
-        <tr
+        <li
           class={cn(
             "flex flex-wrap items-baseline gap-x-3 gap-y-2 rounded-lg border border-border bg-surface p-3 shadow-card",
             entry.withdrawn && "border-dashed bg-surface-alt text-muted",
           )}
         >
           {#if editor.editing?.id === entry.id}
-            <td class={cn(cell, "order-1 w-24 self-center")}>
+            <div class="order-1 w-24 self-center">
               <input
                 type="number"
                 min="1"
@@ -218,26 +207,24 @@
                 class={numberInput}
                 bind:value={editor.editing.lane}
               />
-            </td>
-            <td class={cn(cell, "order-2 min-w-0 flex-1 text-lg font-semibold")}>{name}</td>
-            <td class={cn(cell, "order-3 min-w-56 self-center")}>
+            </div>
+            <div class="order-2 min-w-0 flex-1 text-lg font-semibold">{name}</div>
+            <div class="order-3 min-w-56 self-center">
               <Select
                 label="Move category"
                 bind:value={editor.editing.category}
                 items={categoryItems(entry.category)}
               />
-            </td>
+            </div>
           {:else}
-            <td class={cn(cell, "order-1 self-center font-semibold text-muted")}>
-              <span aria-hidden="true">Lane </span>{entry.lane}
-            </td>
-            <td class={cn(cell, "order-2 min-w-0 flex-1 text-lg font-semibold")}>
+            <div class="order-1 self-center font-semibold text-muted">Lane {entry.lane}</div>
+            <div class="order-2 min-w-0 flex-1 text-lg font-semibold">
               {name}
               {#if entry.withdrawn}<Badge class="ml-1">Withdrawn</Badge>{/if}
-            </td>
-            <td class={cn(cell, "order-3 self-center text-muted")}>{entry.category}</td>
+            </div>
+            <div class="order-3 self-center text-muted">{entry.category}</div>
           {/if}
-          <td class={cn(cell, "order-3 flex flex-wrap items-center gap-2 text-muted")}>
+          <div class="order-3 flex flex-wrap items-center gap-2 text-muted">
             {#if editor.correcting?.id === entry.id}
               <Select
                 class="w-44"
@@ -252,9 +239,9 @@
                 items={classificationItems}
               />
               <Button size="sm" onclick={() => editor.saveCorrection()}>Save class</Button>
-              <Button size="sm" variant="secondary" onclick={() => (editor.correcting = null)}
-                >Cancel</Button
-              >
+              <Button size="sm" variant="secondary" onclick={() => (editor.correcting = null)}>
+                Cancel
+              </Button>
             {:else if entry.class}
               <span>{entry.classification_at_match?.name ?? "-"} / {entry.class.name}</span>
             {/if}
@@ -263,16 +250,13 @@
                 size="sm"
                 variant="secondary"
                 aria-label={`Correct class for ${name}`}
-                onclick={() => editor.startCorrection(entry)}>Correct</Button
+                onclick={() => editor.startCorrection(entry)}
               >
+                Correct
+              </Button>
             {/if}
-          </td>
-          <td
-            class={cn(
-              cell,
-              "order-3 flex min-w-0 basis-full flex-wrap items-center gap-2 text-muted",
-            )}
-          >
+          </div>
+          <div class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-2 text-muted">
             {#if editor.remarking?.id === entry.id}
               <Input
                 class="max-w-md flex-1"
@@ -281,9 +265,9 @@
                 bind:value={editor.remarking.text}
               />
               <Button size="sm" onclick={() => editor.saveRemarks(entry)}>Save remarks</Button>
-              <Button size="sm" variant="secondary" onclick={() => (editor.remarking = null)}
-                >Cancel</Button
-              >
+              <Button size="sm" variant="secondary" onclick={() => (editor.remarking = null)}>
+                Cancel
+              </Button>
             {:else}
               {#if entry.remarks}<span>{entry.remarks}</span>{/if}
               <Button
@@ -291,16 +275,12 @@
                 variant="secondary"
                 aria-label={`Edit remarks for ${name}`}
                 onclick={() => editor.startRemarks(entry)}
-                >{entry.remarks ? "Edit" : "Add remarks"}</Button
               >
+                {entry.remarks ? "Edit" : "Add remarks"}
+              </Button>
             {/if}
-          </td>
-          <td
-            class={cn(
-              cell,
-              "order-4 grid basis-full grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5",
-            )}
-          >
+          </div>
+          <div class="order-4 grid basis-full grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {#each entry.segments as st (st.segment_number)}
               {@const locked = st.status === "accepted"}
               {@const scored = st.status === "open" && st.shots_entered >= st.expected_shots}
@@ -315,39 +295,41 @@
                 role="group"
                 aria-label={`Lane ${entry.lane} ${segmentLabel(course, st.segment_number)}`}
               >
-                <span class="text-sm font-semibold text-muted"
-                  >{segmentLabel(course, st.segment_number)}</span
-                >
+                <span class="text-sm font-semibold text-muted">
+                  {segmentLabel(course, st.segment_number)}
+                </span>
                 <div class="flex flex-wrap items-center gap-2">
                   {#if locked}
                     <span
                       title={st.scorer_lane != null
                         ? `Scored by lane ${st.scorer_lane} ${st.scorer_name ?? ""}`
                         : `Locked by ${st.scorer_name ?? ""}`}
-                      ><Badge tone="success">Accepted</Badge></span
                     >
+                      <Badge tone="success">Accepted</Badge>
+                    </span>
                   {:else if st.status === "awaiting_acceptance"}
                     <span
                       title={st.scorer_lane != null
                         ? `Scored by lane ${st.scorer_lane} ${st.scorer_name ?? ""}`
                         : `Locked by ${st.scorer_name ?? ""}`}
-                      ><Badge tone="info">Awaiting acceptance</Badge></span
                     >
+                      <Badge tone="info">Awaiting acceptance</Badge>
+                    </span>
                   {:else if scored}
                     <Badge tone="info">Scored, not locked</Badge>
                   {:else}
                     <Badge tone="warning">Open</Badge>
                   {/if}
                   {#if st.status !== "open" || st.shots_entered > 0}
-                    <span class="text-sm text-muted"
-                      ><strong class="text-base text-fg">{st.score}</strong> pts</span
-                    >
+                    <span class="text-sm text-muted">
+                      <strong class="text-base text-fg">{st.score}</strong> pts
+                    </span>
                   {/if}
                 </div>
                 {#if st.status === "open" && st.shots_entered > 0 && st.shots_entered < st.expected_shots}
-                  <span class="text-sm text-muted"
-                    >{st.shots_entered} / {st.expected_shots} shots</span
-                  >
+                  <span class="text-sm text-muted">
+                    {st.shots_entered} / {st.expected_shots} shots
+                  </span>
                 {/if}
                 <div class="flex flex-wrap gap-1">
                   <Button
@@ -355,40 +337,44 @@
                     variant="secondary"
                     aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Edit`}
                     onclick={(e) => openCounts(entry, st.segment_number, e.currentTarget)}
-                    >Edit</Button
                   >
+                    Edit
+                  </Button>
                   {#if st.status === "awaiting_acceptance"}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Accept`}
-                      onclick={() => editor.accept(entry, st.segment_number)}>Accept</Button
+                      onclick={() => editor.accept(entry, st.segment_number)}
                     >
+                      Accept
+                    </Button>
                   {/if}
                   {#if st.status !== "open"}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Unlock`}
-                      onclick={() => editor.unlock(entry, st.segment_number)}>Unlock</Button
+                      onclick={() => editor.unlock(entry, st.segment_number)}
                     >
+                      Unlock
+                    </Button>
                   {:else}
                     <Button
                       size="sm"
                       variant="secondary"
                       aria-label={`Lane ${entry.lane} segment ${st.segment_number}: Lock`}
-                      onclick={() => editor.lock(entry, st.segment_number)}>Lock</Button
+                      onclick={() => editor.lock(entry, st.segment_number)}
                     >
+                      Lock
+                    </Button>
                   {/if}
                 </div>
               </div>
             {/each}
-          </td>
-          <td
-            class={cn(
-              cell,
-              "order-5 flex basis-full flex-wrap items-center gap-2 border-t border-border pt-3",
-            )}
+          </div>
+          <div
+            class="order-5 flex basis-full flex-wrap items-center gap-2 border-t border-border pt-3"
           >
             {#if editor.editing?.id === entry.id}
               <Button onclick={() => editor.saveEdit()}>Save</Button>
@@ -398,27 +384,27 @@
                 <Button variant="secondary" onclick={() => editor.startEdit(entry)}>Move</Button>
               {/if}
               {#if !entry.withdrawn && status !== "finished"}
-                <Button variant="secondary" onclick={() => editor.confirm("withdraw", entry)}
-                  >Withdraw</Button
-                >
+                <Button variant="secondary" onclick={() => editor.confirm("withdraw", entry)}>
+                  Withdraw
+                </Button>
               {/if}
               <Button
                 variant="danger"
                 class="ml-auto"
-                onclick={() => editor.confirm("remove", entry)}>Remove</Button
+                onclick={() => editor.confirm("remove", entry)}
               >
+                Remove
+              </Button>
             {/if}
-          </td>
-        </tr>
-      {:else}
-        <tr>
-          <td class="block rounded-lg border border-dashed border-border p-6 text-center text-muted"
-            >No entries yet. Add a shooter above to get started.</td
-          >
-        </tr>
+          </div>
+        </li>
       {/each}
-    </tbody>
-  </table>
+    </ul>
+  {:else}
+    <p class="m-0 rounded-lg border border-dashed border-border p-6 text-center text-muted">
+      No entries yet. Add a shooter above to get started.
+    </p>
+  {/if}
 </section>
 
 {#if editor.confirming}
@@ -501,11 +487,11 @@
         <strong class={cn("text-3xl", total !== expected && "text-danger-fg")}>{total}</strong>
         / {expected}
         {#if total === expected}
-          <Badge tone="success">✓ Shots match</Badge>
+          <Badge tone="success"><span aria-hidden="true">✓</span> Shots match</Badge>
         {:else if total > expected}
-          <Badge tone="danger">⚠ {total - expected} too many</Badge>
+          <Badge tone="danger"><span aria-hidden="true">⚠</span> {total - expected} too many</Badge>
         {:else}
-          <Badge tone="warning">⚠ {expected - total} to go</Badge>
+          <Badge tone="warning"><span aria-hidden="true">⚠</span> {expected - total} to go</Badge>
         {/if}
       </p>
       <div class="flex flex-wrap gap-2">

@@ -49,5 +49,20 @@ describe("SiteHeader", () => {
       await user.keyboard("{Escape}");
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
     });
+
+    it("truncates a long username cleanly inside the account menu", async () => {
+      const longName = "administrator_with_an_unusually_long_username_for_truncation";
+      router.path = "/admin";
+      Object.assign(admin, { authed: true, username: longName, isAdmin: true });
+      const user = userEvent.setup();
+      render(SiteHeader);
+      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      const nameEl = screen.getByText(longName);
+      expect(nameEl.classList.contains("truncate")).toBe(true);
+      expect(nameEl.parentElement?.classList.contains("min-w-0")).toBe(true);
+      const group = screen.getByRole("group", { name: "Account menu" });
+      expect(group.classList.contains("min-w-0")).toBe(true);
+      expect(group.parentElement?.className).toContain("max-w-");
+    });
   });
 });

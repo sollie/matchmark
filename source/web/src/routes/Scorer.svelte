@@ -92,8 +92,10 @@
         >
           <span
             class="grid size-16 shrink-0 place-items-center rounded-lg bg-brand text-3xl font-extrabold text-on-brand tabular-nums"
-            aria-hidden="true">{scorer.session.score_lane}</span
+            aria-hidden="true"
           >
+            {scorer.session.score_lane}
+          </span>
           <div class="min-w-0">
             <h1 class="m-0 text-lg leading-tight">
               Scoring lane {scorer.session.score_lane}: {scorer.session.shooter_name}
@@ -149,11 +151,10 @@
             <p
               class="m-0 flex items-start gap-2 rounded-lg border-2 border-danger bg-danger-bg p-3 text-lg font-semibold text-danger-fg"
             >
-              <TriangleAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span
-                >Disputed: the shooter disputed {scorer.segmentLabel(
-                  scorer.current.segment_number,
-                )}. Correct the ring counts and lock it again.</span
-              >
+              <TriangleAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span>
+                Disputed: the shooter disputed {scorer.segmentLabel(scorer.current.segment_number)}.
+                Correct the ring counts and lock it again.
+              </span>
             </p>
           {/if}
 
@@ -162,7 +163,7 @@
               <p
                 class="m-0 flex items-center gap-3 rounded-lg border border-dashed border-border bg-neutral-bg p-4 text-lg font-semibold text-neutral-fg"
               >
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.current.segment_number)} is locked.
               </p>
             {:else}
@@ -174,8 +175,10 @@
                       variant="secondary"
                       class="min-h-16 text-3xl"
                       onclick={() => scorer.bump(r.key, -1)}
-                      aria-label="Decrease {r.label}">−</Button
+                      aria-label="Decrease {r.label}"
                     >
+                      −
+                    </Button>
                     <input
                       class="min-h-16 w-full min-w-0 rounded-md border border-border bg-surface text-center text-2xl font-semibold text-fg tabular-nums outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
                       type="number"
@@ -193,8 +196,10 @@
                       class="min-h-16 text-3xl"
                       disabled={scorer.atCap}
                       onclick={() => scorer.bump(r.key, 1)}
-                      aria-label="Increase {r.label}">+</Button
+                      aria-label="Increase {r.label}"
                     >
+                      +
+                    </Button>
                   </div>
                 {/each}
               </div>
@@ -212,15 +217,17 @@
                   </p>
                   <p class="m-0">
                     {#if scorer.sum === scorer.current.expected_shots}
-                      <Badge tone="success">✓ Shots match</Badge>
+                      <Badge tone="success"><span aria-hidden="true">✓</span> Shots match</Badge>
                     {:else if scorer.sum > scorer.current.expected_shots}
-                      <Badge tone="danger"
-                        >⚠ {scorer.sum - scorer.current.expected_shots} too many</Badge
-                      >
+                      <Badge tone="danger">
+                        <span aria-hidden="true">⚠</span>
+                        {scorer.sum - scorer.current.expected_shots} too many
+                      </Badge>
                     {:else}
-                      <Badge tone="warning"
-                        >⚠ {scorer.current.expected_shots - scorer.sum} to go</Badge
-                      >
+                      <Badge tone="warning">
+                        <span aria-hidden="true">⚠</span>
+                        {scorer.current.expected_shots - scorer.sum} to go
+                      </Badge>
                     {/if}
                   </p>
                 </div>
@@ -234,8 +241,10 @@
                     size="lg"
                     class={["flex-1", scorer.unsaved && "outline-3 outline-offset-2 outline-brand"]}
                     disabled={scorer.busy}
-                    onclick={() => scorer.save()}>Save</Button
+                    onclick={() => scorer.save()}
                   >
+                    Save
+                  </Button>
                   <Button
                     size="lg"
                     variant={scorer.canLock ? "primary" : "secondary"}
@@ -243,8 +252,10 @@
                     disabled={scorer.busy || !scorer.canLock}
                     aria-describedby={scorer.canLock ? undefined : "save-status"}
                     title={scorer.canLock ? undefined : scorer.saveStatus}
-                    onclick={() => scorer.lock()}>Lock segment</Button
+                    onclick={() => scorer.lock()}
                   >
+                    Lock segment
+                  </Button>
                 </div>
                 <p
                   id="save-status"
@@ -254,7 +265,9 @@
                   ]}
                   aria-live="polite"
                 >
-                  {scorer.saveStatus}
+                  {#if scorer.canLock}Saved <span aria-hidden="true">
+                      ✓
+                    </span>{:else}{scorer.saveStatus}{/if}
                 </p>
               </div>
             {/if}
@@ -262,10 +275,9 @@
         {:else if scorer.reviewing && scorer.acceptance}
           <section class="{card} flex flex-col gap-4" aria-label="Your result">
             <div class="text-center">
-              <Badge tone="info"
-                >Segment {scorer.acceptance.segment_number} of {scorer.session.segments
-                  .length}</Badge
-              >
+              <Badge tone="info">
+                Segment {scorer.acceptance.segment_number} of {scorer.session.segments.length}
+              </Badge>
               <h2 class="m-0 my-2 text-lg">
                 Your result for {scorer.segmentLabel(scorer.acceptance.segment_number)}
               </h2>
@@ -278,17 +290,18 @@
               {#each rings as r (r.key)}
                 <li class="grid min-h-11 grid-cols-[3rem_3.5rem_1fr] items-center gap-3">
                   <span class="text-lg font-bold">{r.label}</span>
-                  <span class="text-right text-xl font-bold tabular-nums"
-                    >{scorer.acceptance[r.key]}</span
-                  >
+                  <span class="text-right text-xl font-bold tabular-nums">
+                    {scorer.acceptance[r.key]}
+                  </span>
                   <span
                     class="block h-3 overflow-hidden rounded-sm border border-border bg-surface-alt"
                     aria-hidden="true"
-                    ><span
+                  >
+                    <span
                       class="block h-full bg-accent"
                       style="width: {(scorer.acceptance[r.key] / scorer.maxRing) * 100}%"
-                    ></span></span
-                  >
+                    ></span>
+                  </span>
                 </li>
               {/each}
             </ul>
@@ -304,25 +317,31 @@
                     size="lg"
                     variant="secondary"
                     disabled={scorer.busy}
-                    onclick={() => scorer.cancelDispute()}>Cancel</Button
+                    onclick={() => scorer.cancelDispute()}
                   >
+                    Cancel
+                  </Button>
                   <Button
                     size="lg"
                     variant="danger"
                     disabled={scorer.busy}
-                    onclick={() => scorer.respond("dispute")}>Confirm dispute</Button
+                    onclick={() => scorer.respond("dispute")}
                   >
+                    Confirm dispute
+                  </Button>
                 </div>
               {:else}
-                <Button size="lg" disabled={scorer.busy} onclick={() => scorer.respond("accept")}
-                  >Accept</Button
-                >
+                <Button size="lg" disabled={scorer.busy} onclick={() => scorer.respond("accept")}>
+                  Accept
+                </Button>
                 <Button
                   size="lg"
                   variant="secondary"
                   disabled={scorer.busy}
-                  onclick={() => scorer.askDispute()}>Dispute</Button
+                  onclick={() => scorer.askDispute()}
                 >
+                  Dispute
+                </Button>
               {/if}
             </div>
           </section>
@@ -331,13 +350,13 @@
             <h2 class="m-0 text-lg">Waiting</h2>
             {#if scorer.waitingSegment}
               <p class="{banner} flex items-start gap-2">
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.waitingSegment.segment_number)} is locked. Waiting for {scorer
                   .session.shooter_name} to accept.
               </p>
             {:else}
               <p class="{banner} flex items-start gap-2">
-                🔒
+                <span aria-hidden="true">🔒</span>
                 {scorer.segmentLabel(scorer.session.current_segment)} is locked. Waiting for the other
                 lanes and the admin.
               </p>
