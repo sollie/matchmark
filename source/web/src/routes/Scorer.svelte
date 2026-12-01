@@ -3,11 +3,13 @@
   import { ScorerSession, rings } from "../lib/scorer.svelte";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import LoadingState from "../lib/ui/LoadingState.svelte";
   import { toast } from "../lib/ui/toast";
 
   const scorer = new ScorerSession();
+  let confirmingUnpair = $state(false);
 
   $effect(() => {
     void scorer.connectAttempt;
@@ -20,6 +22,16 @@
 
   $effect(() => {
     if (scorer.error) toast.error(scorer.error, { duration: 8000 });
+  });
+
+  $effect(() => {
+    if (!scorer.unsaved) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   });
 
   const card = "rounded-lg border border-border bg-surface p-4 shadow-card";
@@ -70,7 +82,9 @@
         </p>
         <div class="flex gap-2">
           <Button onclick={() => scorer.reconnect()}>Retry</Button>
-          <Button variant="secondary" onclick={() => scorer.unpair()}>Unpair device</Button>
+          <Button variant="secondary" onclick={() => (confirmingUnpair = true)}>
+            Unpair device
+          </Button>
         </div>
       {:else}
         <LoadingState />
@@ -383,8 +397,25 @@
         <p class="m-0 text-muted">Connection lost. Reconnecting…</p>
       {/if}
       <div class="pt-2">
-        <Button variant="ghost" size="sm" onclick={() => scorer.unpair()}>Unpair device</Button>
+        <Button variant="ghost" size="sm" onclick={() => (confirmingUnpair = true)}>
+          Unpair device
+        </Button>
       </div>
     {/if}
   </main>
 </div>
+
+{#if confirmingUnpair}
+  <ConfirmDialog
+    title="Unpair this device?"
+    description={scorer.unsaved
+      ? "This device has unsaved ring counts that will be lost. You will need a new pairing link from the admin to score again."
+      : "This device will be disconnected from the match. You will need a new pairing link from the admin to score again."}
+    confirmLabel="Unpair device"
+    onconfirm={() => {
+      confirmingUnpair = false;
+      scorer.unpair();
+    }}
+    oncancel={() => (confirmingUnpair = false)}
+  />
+{/if}

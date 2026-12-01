@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { router, updateQuery } from "../lib/router.svelte";
   import Button from "../lib/ui/Button.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -21,23 +21,49 @@
   let from = $state("");
   let to = $state("");
   let error = $state("");
+  let loadId = 0;
 
   const pages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 
-  async function load() {
+  function parsePage(raw: string | null): number {
+    if (!raw || !/^\d+$/.test(raw)) return 1;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) && n >= 1 ? n : 1;
+  }
+
+  function readQuery(search: string) {
+    const params = new URLSearchParams(search);
+    return {
+      page: parsePage(params.get("page")),
+      user: params.get("user") ?? "",
+      action: params.get("action") ?? "",
+      from: params.get("from") ?? "",
+      to: params.get("to") ?? "",
+    };
+  }
+
+  async function load(filters: {
+    page: number;
+    user: string;
+    action: string;
+    from: string;
+    to: string;
+  }) {
+    const id = ++loadId;
     error = "";
     const result = await api.GET("/api/audit-log", {
       params: {
         query: {
-          page,
+          page: filters.page,
           page_size: pageSize,
-          user: user.trim() || undefined,
-          action: action.trim() || undefined,
-          from: from || undefined,
-          to: to || undefined,
+          user: filters.user.trim() || undefined,
+          action: filters.action.trim() || undefined,
+          from: filters.from || undefined,
+          to: filters.to || undefined,
         },
       },
     });
+    if (id !== loadId) return;
     if (result.data) {
       entries = result.data.entries;
       total = result.data.total;
@@ -46,17 +72,38 @@
     }
   }
 
-  onMount(load);
+  $effect(() => {
+    const next = readQuery(router.search);
+    page = next.page;
+    user = next.user;
+    action = next.action;
+    from = next.from;
+    to = next.to;
+    void load(next);
+  });
 
   function search(e: SubmitEvent) {
     e.preventDefault();
-    page = 1;
-    return load();
+    const nextUser = user.trim();
+    const nextAction = action.trim();
+    const before = router.search;
+    updateQuery(
+      {
+        page: null,
+        user: nextUser || null,
+        action: nextAction || null,
+        from: from || null,
+        to: to || null,
+      },
+      { push: true },
+    );
+    if (router.search === before) {
+      void load({ page: 1, user: nextUser, action: nextAction, from, to });
+    }
   }
 
   function go(next: number) {
-    page = next;
-    return load();
+    updateQuery({ page: next > 1 ? next : null }, { push: true });
   }
 </script>
 

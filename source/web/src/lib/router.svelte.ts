@@ -1,10 +1,47 @@
-export const router = $state({ path: window.location.pathname });
+export const router = $state({
+  path: window.location.pathname,
+  search: window.location.search,
+});
+
+export type QueryUpdates = Record<string, string | number | null | undefined>;
+
+export function queryParams(): URLSearchParams {
+  return new URLSearchParams(router.search);
+}
+
+function syncLocation(): void {
+  router.path = window.location.pathname;
+  router.search = window.location.search;
+}
 
 export function navigate(path: string, replace = false): void {
-  if (path === window.location.pathname + window.location.search) return;
+  if (path === window.location.pathname + window.location.search + window.location.hash) {
+    syncLocation();
+    return;
+  }
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
-  router.path = window.location.pathname;
+  syncLocation();
+}
+
+export function updateQuery(updates: QueryUpdates, options: { push?: boolean } = {}): void {
+  const params = new URLSearchParams(window.location.search);
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === null || value === undefined || value === "") {
+      params.delete(key);
+    } else {
+      params.set(key, String(value));
+    }
+  }
+  const nextSearch = params.size > 0 ? `?${params.toString()}` : "";
+  if (nextSearch === window.location.search) {
+    syncLocation();
+    return;
+  }
+  const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+  if (options.push) history.pushState(null, "", nextUrl);
+  else history.replaceState(null, "", nextUrl);
+  syncLocation();
 }
 
 export function matchRoute(pattern: string, path: string): Record<string, string> | null {
@@ -19,9 +56,7 @@ export function matchRoute(pattern: string, path: string): Record<string, string
   return params;
 }
 
-window.addEventListener("popstate", () => {
-  router.path = window.location.pathname;
-});
+window.addEventListener("popstate", syncLocation);
 
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
@@ -31,5 +66,5 @@ document.addEventListener("click", (e) => {
   const url = new URL(a.href, window.location.href);
   if (url.origin !== window.location.origin || url.pathname.startsWith("/api/")) return;
   e.preventDefault();
-  navigate(url.pathname + url.search);
+  navigate(url.pathname + url.search + url.hash);
 });

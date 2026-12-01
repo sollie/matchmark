@@ -190,6 +190,8 @@ export class ScorerSession {
     this.#deps.pairing.forget();
     this.token = null;
     this.session = null;
+    this.counts = emptyCounts();
+    this.saved = emptyCounts();
   }
 
   unpair() {

@@ -52,11 +52,15 @@ export class SpectatorFeed {
     return { accepted: segments.filter((st) => st.accepted).length, total: segments.length };
   });
 
-  async loadMatches() {
+  async loadMatches(preferredId?: number | null) {
     const { data } = await api.GET("/api/spectator/matches");
     if (!data) return;
     this.matches = data.matches;
     if (this.#deps.screenControl.managed) return;
+    if (preferredId != null && data.matches.some((c) => c.id === preferredId)) {
+      this.selected = preferredId;
+      return;
+    }
     if (this.selected === null || !data.matches.some((c) => c.id === this.selected)) {
       this.selected =
         (data.matches.find((c) => c.status === "active") ?? data.matches[0])?.id ?? null;

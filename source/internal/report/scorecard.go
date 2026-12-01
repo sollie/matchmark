@@ -26,8 +26,26 @@ const (
 	logoHeight      = 96
 	rowHeight       = 46
 	headerRowHeight = 74
+	infoRows        = 3
+	summaryBodyRows = 3
 	adminScorer     = "Range admin"
 )
+
+func scorecardLayout() (headerBottom, infoTop, tableTop int) {
+	headerBottom = cardMargin + logoHeight + 24
+	infoTop = headerBottom + 20
+	tableTop = infoTop + infoRows*40 + 24
+	return headerBottom, infoTop, tableTop
+}
+
+func scorecardHeight(bodyRows int) int {
+	_, _, tableTop := scorecardLayout()
+	return tableTop + headerRowHeight + bodyRows*rowHeight + 36 + cardMargin
+}
+
+func ScorecardDimensions() (int, int) {
+	return cardWidth, scorecardHeight(len(rulebook.RingValues()) + summaryBodyRows)
+}
 
 var (
 	colorInk    = color.RGBA{R: 0x1a, G: 0x1a, B: 0x1a, A: 0xff}
@@ -103,11 +121,8 @@ func ScorecardPNG(d ScorecardData) ([]byte, error) {
 	}
 	columns = append(columns, cardColumn{"", totalWidth, false})
 
-	const infoRows = 3
-	headerBottom := cardMargin + logoHeight + 24
-	infoTop := headerBottom + 20
-	tableTop := infoTop + infoRows*40 + 24
-	height := tableTop + headerRowHeight + (len(grid)-1)*rowHeight + 36 + cardMargin
+	headerBottom, infoTop, tableTop := scorecardLayout()
+	height := scorecardHeight(len(grid) - 1)
 	img := image.NewRGBA(image.Rect(0, 0, cardWidth, height))
 	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
 

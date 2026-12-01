@@ -22,7 +22,10 @@ test.describe("club settings", () => {
         .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: pixelPng });
       await page.getByRole("button", { name: "Upload logo" }).click();
       await expect(page.getByRole("status")).toHaveText("Logo saved.");
-      await expect(page.getByRole("img", { name: "Current club logo" })).toBeVisible();
+      const preview = page.getByRole("img", { name: "Current club logo" });
+      await expect(preview).toBeVisible();
+      await expect(preview).toHaveAttribute("width", "1");
+      await expect(preview).toHaveAttribute("height", "1");
 
       await page.getByLabel("Logo file").setInputFiles({
         name: "logo.svg",
@@ -34,13 +37,23 @@ test.describe("club settings", () => {
 
       await page.goto("/");
       await expect(page.locator(".club-badge")).toContainText("E2E Pistol Club");
-      await expect(page.locator(".club-badge img")).toHaveAttribute(
-        "src",
-        /\/api\/club\/logo\?v=\d+/,
-      );
+      const headerLogo = page.locator(".club-badge img");
+      await expect(headerLogo).toHaveAttribute("src", /\/api\/club\/logo\?v=\d+/);
+      await expect(headerLogo).toHaveAttribute("width", "1");
+      await expect(headerLogo).toHaveAttribute("height", "1");
+      await expect(headerLogo).toHaveAttribute("fetchpriority", "high");
 
       await page.goto("/admin/club");
       await page.getByRole("button", { name: "Remove logo" }).click();
+      const removeLogoDialog = page.getByRole("dialog");
+      await expect(removeLogoDialog).toBeVisible();
+      await removeLogoDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(removeLogoDialog).toHaveCount(0);
+      await expect(page.getByRole("img", { name: "Current club logo" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Remove logo" }).click();
+      await expect(removeLogoDialog).toBeVisible();
+      await removeLogoDialog.getByRole("button", { name: "Remove logo" }).click();
       await expect(page.getByText("No logo uploaded.")).toBeVisible();
       await page.getByRole("textbox", { name: "Name" }).fill("");
       await page.getByRole("button", { name: "Save name" }).click();
