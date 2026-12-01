@@ -1,6 +1,8 @@
 package report
 
 import (
+	"bytes"
+	"image/png"
 	"reflect"
 	"strconv"
 	"testing"
@@ -8,6 +10,33 @@ import (
 	"github.com/sollie/matchmark/internal/repository"
 	"github.com/sollie/matchmark/internal/rulebook"
 )
+
+func TestScorecardDimensionsMatchRenderedPNG(t *testing.T) {
+	course, err := rulebook.CourseByKey("48")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ScorecardPNG(ScorecardData{
+		Match:  repository.Match{Name: "Club Match", Date: "2026-05-01"},
+		Course: course,
+		Entry: repository.ReportEntry{
+			Lane:     1,
+			Category: "Pistol",
+			Shooter:  repository.Shooter{FirstName: "Ola", LastName: "Berg"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, h := ScorecardDimensions()
+	if w != cfg.Width || h != cfg.Height {
+		t.Fatalf("ScorecardDimensions() = %dx%d, decoded PNG = %dx%d", w, h, cfg.Width, cfg.Height)
+	}
+}
 
 func TestScorecardGridHasOneColumnPerSegment(t *testing.T) {
 	course, err := rulebook.CourseByKey("48")

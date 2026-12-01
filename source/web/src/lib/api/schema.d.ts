@@ -1601,6 +1601,10 @@ export interface components {
             /** @description Palette id; matchmark by default */
             palette: string;
             has_logo: boolean;
+            /** @description Intrinsic logo width in pixels; 0 when no logo is set */
+            logo_width: number;
+            /** @description Intrinsic logo height in pixels; 0 when no logo is set */
+            logo_height: number;
             /** Format: int64 */
             version: number;
         };
@@ -1962,6 +1966,10 @@ export interface components {
         ScorecardSummary: {
             shooter: string;
             lane: number;
+            /** @description Intrinsic PNG width in pixels */
+            image_width: number;
+            /** @description Intrinsic PNG height in pixels */
+            image_height: number;
             /** @description One item per accepted segment; Range admin when the admin scored the segment */
             scorers: {
                 segment: number;

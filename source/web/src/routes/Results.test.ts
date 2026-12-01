@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Results from "./Results.svelte";
+import { club } from "../lib/club.svelte";
 import { stubFetch } from "../test/fetch";
 import { navigate } from "../lib/router.svelte";
 
@@ -31,6 +32,11 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   navigate("/");
+  club.name = "";
+  club.hasLogo = false;
+  club.logoWidth = 0;
+  club.logoHeight = 0;
+  club.version = 0;
 });
 
 describe("Results", () => {
@@ -433,5 +439,36 @@ describe("Results", () => {
     const tables = screen.getAllByRole("table");
     expect(tables).toHaveLength(2);
     expect(within(tables[1]).getAllByRole("row")[1].textContent).toContain("1200");
+  });
+
+  it("renders explicit width and height on the club logo", async () => {
+    club.hasLogo = true;
+    club.logoWidth = 200;
+    club.logoHeight = 100;
+    club.version = 2;
+    navigate("/results/7");
+    stubFetch((call) =>
+      call.path.endsWith("/results")
+        ? {
+            body: {
+              match: {
+                id: 7,
+                name: "Spring Match",
+                date: "2026-05-01",
+                course: "150",
+                course_label: "150 Course",
+              },
+              segments: [1],
+              categories: [],
+              new_shooters: [],
+            },
+          }
+        : { body: { matches } },
+    );
+    const { container } = render(Results);
+    await screen.findByRole("heading", { name: "Spring Match" });
+    const logo = container.querySelector("article header img");
+    expect(logo?.getAttribute("width")).toBe("200");
+    expect(logo?.getAttribute("height")).toBe("100");
   });
 });

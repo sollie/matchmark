@@ -309,8 +309,10 @@
       <h2 id="club-logo-heading" class="m-0 text-lg">Club logo</h2>
       {#if club.hasLogo}
         <img
-          class="max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt p-2"
+          class="h-auto w-auto max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt object-contain p-2"
           src={clubLogoUrl(club.version)}
+          width={club.logoWidth || undefined}
+          height={club.logoHeight || undefined}
           alt="Current club logo"
         />
         <div>
