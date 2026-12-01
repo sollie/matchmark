@@ -310,6 +310,42 @@ test.describe("spectator", () => {
     await expect(page.getByRole("table")).toHaveCount(0);
   });
 
+  test("syncs unmanaged screen match selection with ?match= across reload and Back/Forward", async ({
+    page,
+    admin,
+  }) => {
+    const first = await createMatch(admin, { name: uniqueName("UrlFirst") });
+    const firstEntry = await seedEntry(admin, first.id, 1);
+    await setStatus(admin, first.id, "active");
+
+    const second = await createMatch(admin, { name: uniqueName("UrlSecond") });
+    const secondEntry = await seedEntry(admin, second.id, 1);
+    await setStatus(admin, second.id, "active");
+
+    await openMatch(page, first.name);
+    await expect(page).toHaveURL(new RegExp(`[?&]match=${first.id}(?:&|$)`));
+    await expect(row(page, firstEntry.shooter.last_name)).toBeVisible();
+
+    await page.getByLabel("Match").selectOption(String(second.id));
+    await expect(page).toHaveURL(new RegExp(`[?&]match=${second.id}(?:&|$)`));
+    await expect(row(page, secondEntry.shooter.last_name)).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`[?&]match=${second.id}(?:&|$)`));
+    await expect(page.getByLabel("Match")).toHaveValue(String(second.id));
+    await expect(row(page, secondEntry.shooter.last_name)).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`[?&]match=${first.id}(?:&|$)`));
+    await expect(page.getByLabel("Match")).toHaveValue(String(first.id));
+    await expect(row(page, firstEntry.shooter.last_name)).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`[?&]match=${second.id}(?:&|$)`));
+    await expect(page.getByLabel("Match")).toHaveValue(String(second.id));
+    await expect(row(page, secondEntry.shooter.last_name)).toBeVisible();
+  });
+
   test("the standings API returns 404 for a draft match", async ({ admin, baseURL }) => {
     const draft = await createMatch(admin, { name: uniqueName("API draft") });
     const anonymous = await newApi(baseURL!);

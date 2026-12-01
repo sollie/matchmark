@@ -3,11 +3,13 @@
   import { ScorerSession, rings } from "../lib/scorer.svelte";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import LoadingState from "../lib/ui/LoadingState.svelte";
   import { toast } from "../lib/ui/toast";
 
   const scorer = new ScorerSession();
+  let confirmingUnpair = $state(false);
 
   $effect(() => {
     void scorer.connectAttempt;
@@ -20,6 +22,16 @@
 
   $effect(() => {
     if (scorer.error) toast.error(scorer.error, { duration: 8000 });
+  });
+
+  $effect(() => {
+    if (!scorer.unsaved) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   });
 
   const card = "rounded-lg border border-border bg-surface p-4 shadow-card";
@@ -74,7 +86,9 @@
         </p>
         <div class="flex gap-2">
           <Button onclick={() => scorer.reconnect()}>Retry</Button>
-          <Button variant="secondary" onclick={() => scorer.unpair()}>Unpair device</Button>
+          <Button variant="secondary" onclick={() => (confirmingUnpair = true)}>
+            Unpair device
+          </Button>
         </div>
       {:else}
         <LoadingState />
@@ -96,8 +110,10 @@
         >
           <span
             class="grid size-16 shrink-0 place-items-center rounded-lg bg-brand text-3xl font-extrabold text-on-brand tabular-nums"
-            aria-hidden="true">{scorer.session.score_lane}</span
+            aria-hidden="true"
           >
+            {scorer.session.score_lane}
+          </span>
           <div class="min-w-0">
             <h1 class="m-0 text-lg leading-tight">
               Scoring lane {scorer.session.score_lane}: {scorer.session.shooter_name}
@@ -153,11 +169,10 @@
             <p
               class="m-0 flex items-start gap-2 rounded-lg border-2 border-danger bg-danger-bg p-3 text-lg font-semibold text-danger-fg"
             >
-              <TriangleAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span
-                >Disputed: the shooter disputed {scorer.segmentLabel(
-                  scorer.current.segment_number,
-                )}. Correct the ring counts and lock it again.</span
-              >
+              <TriangleAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span>
+                Disputed: the shooter disputed {scorer.segmentLabel(scorer.current.segment_number)}.
+                Correct the ring counts and lock it again.
+              </span>
             </p>
           {/if}
 
@@ -178,8 +193,10 @@
                       variant="secondary"
                       class="min-h-16 text-3xl"
                       onclick={() => scorer.bump(r.key, -1)}
-                      aria-label="Decrease {r.label}">−</Button
+                      aria-label="Decrease {r.label}"
                     >
+                      −
+                    </Button>
                     <input
                       class="min-h-16 w-full min-w-0 rounded-md border border-border bg-surface text-center text-2xl font-semibold text-fg tabular-nums outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
                       type="number"
@@ -197,8 +214,10 @@
                       class="min-h-16 text-3xl"
                       disabled={scorer.atCap}
                       onclick={() => scorer.bump(r.key, 1)}
-                      aria-label="Increase {r.label}">+</Button
+                      aria-label="Increase {r.label}"
                     >
+                      +
+                    </Button>
                   </div>
                 {/each}
               </div>
@@ -218,13 +237,13 @@
                     {#if scorer.sum === scorer.current.expected_shots}
                       <Badge tone="success">✓ Shots match</Badge>
                     {:else if scorer.sum > scorer.current.expected_shots}
-                      <Badge tone="danger"
-                        >⚠ {scorer.sum - scorer.current.expected_shots} too many</Badge
-                      >
+                      <Badge tone="danger">
+                        ⚠ {scorer.sum - scorer.current.expected_shots} too many
+                      </Badge>
                     {:else}
-                      <Badge tone="warning"
-                        >⚠ {scorer.current.expected_shots - scorer.sum} to go</Badge
-                      >
+                      <Badge tone="warning">
+                        ⚠ {scorer.current.expected_shots - scorer.sum} to go
+                      </Badge>
                     {/if}
                   </p>
                 </div>
@@ -238,8 +257,10 @@
                     size="lg"
                     class={["flex-1", scorer.unsaved && "outline-3 outline-offset-2 outline-brand"]}
                     disabled={scorer.busy}
-                    onclick={() => scorer.save()}>Save</Button
+                    onclick={() => scorer.save()}
                   >
+                    Save
+                  </Button>
                   <Button
                     size="lg"
                     variant={scorer.canLock ? "primary" : "secondary"}
@@ -247,8 +268,10 @@
                     disabled={scorer.busy || !scorer.canLock}
                     aria-describedby={scorer.canLock ? undefined : "save-status"}
                     title={scorer.canLock ? undefined : scorer.saveStatus}
-                    onclick={() => scorer.lock()}>Lock segment</Button
+                    onclick={() => scorer.lock()}
                   >
+                    Lock segment
+                  </Button>
                 </div>
                 <p
                   id="save-status"
@@ -266,10 +289,9 @@
         {:else if scorer.reviewing && scorer.acceptance}
           <section class="{card} flex flex-col gap-4" aria-label="Your result">
             <div class="text-center">
-              <Badge tone="info"
-                >Segment {scorer.acceptance.segment_number} of {scorer.session.segments
-                  .length}</Badge
-              >
+              <Badge tone="info">
+                Segment {scorer.acceptance.segment_number} of {scorer.session.segments.length}
+              </Badge>
               <h2 class="m-0 my-2 text-lg">
                 Your result for {scorer.segmentLabel(scorer.acceptance.segment_number)}
               </h2>
@@ -282,17 +304,18 @@
               {#each rings as r (r.key)}
                 <li class="grid min-h-11 grid-cols-[3rem_3.5rem_1fr] items-center gap-3">
                   <span class="text-lg font-bold">{r.label}</span>
-                  <span class="text-right text-xl font-bold tabular-nums"
-                    >{scorer.acceptance[r.key]}</span
-                  >
+                  <span class="text-right text-xl font-bold tabular-nums">
+                    {scorer.acceptance[r.key]}
+                  </span>
                   <span
                     class="block h-3 overflow-hidden rounded-sm border border-border bg-surface-alt"
                     aria-hidden="true"
-                    ><span
+                  >
+                    <span
                       class="block h-full bg-accent"
                       style="width: {(scorer.acceptance[r.key] / scorer.maxRing) * 100}%"
-                    ></span></span
-                  >
+                    ></span>
+                  </span>
                 </li>
               {/each}
             </ul>
@@ -308,25 +331,31 @@
                     size="lg"
                     variant="secondary"
                     disabled={scorer.busy}
-                    onclick={() => scorer.cancelDispute()}>Cancel</Button
+                    onclick={() => scorer.cancelDispute()}
                   >
+                    Cancel
+                  </Button>
                   <Button
                     size="lg"
                     variant="danger"
                     disabled={scorer.busy}
-                    onclick={() => scorer.respond("dispute")}>Confirm dispute</Button
+                    onclick={() => scorer.respond("dispute")}
                   >
+                    Confirm dispute
+                  </Button>
                 </div>
               {:else}
-                <Button size="lg" disabled={scorer.busy} onclick={() => scorer.respond("accept")}
-                  >Accept</Button
-                >
+                <Button size="lg" disabled={scorer.busy} onclick={() => scorer.respond("accept")}>
+                  Accept
+                </Button>
                 <Button
                   size="lg"
                   variant="secondary"
                   disabled={scorer.busy}
-                  onclick={() => scorer.askDispute()}>Dispute</Button
+                  onclick={() => scorer.askDispute()}
                 >
+                  Dispute
+                </Button>
               {/if}
             </div>
           </section>
@@ -368,8 +397,25 @@
         <p class="m-0 text-muted">Connection lost. Reconnecting…</p>
       {/if}
       <div class="pt-2">
-        <Button variant="ghost" size="sm" onclick={() => scorer.unpair()}>Unpair device</Button>
+        <Button variant="ghost" size="sm" onclick={() => (confirmingUnpair = true)}>
+          Unpair device
+        </Button>
       </div>
     {/if}
   </main>
 </div>
+
+{#if confirmingUnpair}
+  <ConfirmDialog
+    title="Unpair this device?"
+    description={scorer.unsaved
+      ? "This device has unsaved ring counts that will be lost. You will need a new pairing link from the admin to score again."
+      : "This device will be disconnected from the match. You will need a new pairing link from the admin to score again."}
+    confirmLabel="Unpair device"
+    onconfirm={() => {
+      confirmingUnpair = false;
+      scorer.unpair();
+    }}
+    oncancel={() => (confirmingUnpair = false)}
+  />
+{/if}

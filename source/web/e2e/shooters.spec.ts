@@ -527,4 +527,39 @@ test.describe("shooters", () => {
       "true",
     );
   });
+
+  test("syncs search query with ?q= across reload and Back/Forward", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    const first = await createShooter(admin, { last_name: uniqueLastName("UrlAlpha") });
+    const second = await createShooter(admin, { last_name: uniqueLastName("UrlBeta") });
+    await openShooters(page);
+
+    const search = page.getByLabel("Search shooters");
+    await search.fill(first.last_name);
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(first.last_name);
+    await expect(row(page, first.last_name)).toBeVisible();
+    await expect(row(page, second.last_name)).toHaveCount(0);
+
+    await page.reload();
+    await expect(search).toHaveValue(first.last_name);
+    await expect(row(page, first.last_name)).toBeVisible();
+    await expect(row(page, second.last_name)).toHaveCount(0);
+
+    await search.fill(second.last_name);
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(second.last_name);
+    await expect(row(page, second.last_name)).toBeVisible();
+    await expect(row(page, first.last_name)).toHaveCount(0);
+
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(first.last_name);
+    await expect(search).toHaveValue(first.last_name);
+    await expect(row(page, first.last_name)).toBeVisible();
+
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(second.last_name);
+    await expect(search).toHaveValue(second.last_name);
+    await expect(row(page, second.last_name)).toBeVisible();
+  });
 });

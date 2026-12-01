@@ -7,6 +7,8 @@ import { navigate } from "../lib/router.svelte";
 const summary = {
   shooter: "Ola Nordmann",
   lane: 3,
+  image_width: 1200,
+  image_height: 950,
   scorers: [
     { segment: 1, segment_name: "Match 1", scorer: "Kari Berg" },
     { segment: 2, segment_name: "Match 2", scorer: "Range admin" },
@@ -42,6 +44,8 @@ describe("Scorecard", () => {
     const img = screen.getByRole("img", { name: /Ola Nordmann/ }) as HTMLImageElement;
     expect(img.getAttribute("alt")).toContain("lane 3");
     expect(img.getAttribute("src")).toMatch(/^\/api\/scorer\/scorecard\/7\/3\?format=png&v=/);
+    expect(img.getAttribute("width")).toBe("1200");
+    expect(img.getAttribute("height")).toBe("950");
     const link = screen.getByRole("link", { name: "Download PNG" });
     expect(link.getAttribute("href")).toBe("/api/scorer/scorecard/7/3?format=png&download=1");
   });

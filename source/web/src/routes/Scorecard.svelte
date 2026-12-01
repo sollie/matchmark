@@ -133,11 +133,15 @@
     </section>
     <a
       class={`${buttonVariants({ variant: "primary", size: "lg" })} my-4 w-full sm:w-auto print:hidden`}
-      href={`${base}&download=1`}>Download PNG</a
+      href={`${base}&download=1`}
     >
+      Download PNG
+    </a>
     <img
       class="block h-auto w-full max-w-240 rounded-md border border-border bg-white print:max-w-full print:border-0"
       src={`${base}&v=${club.version}-${loaded}-${attempt}`}
+      width={summary.image_width}
+      height={summary.image_height}
       alt={`Scorecard for ${summary.shooter}, lane ${params.lane}`}
       onerror={imageFailed}
     />

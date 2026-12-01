@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy } from "svelte";
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
+  import { queryParams, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import Wa1500Import from "./Wa1500Import.svelte";
   import NameFields from "./NameFields.svelte";
@@ -42,32 +43,47 @@
   let merging = $state<ShooterListItem | null>(null);
   let blocked = $state<{ shooter: ShooterListItem; matches: ShooterMatch[] } | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let loadId = 0;
 
-  async function load() {
-    const q = query.trim();
+  async function load(raw = query) {
+    const id = ++loadId;
+    const q = raw.trim();
     const result = await api.GET("/api/shooters", {
       params: { query: q ? { q, limit: 100, include_archived: true } : {} },
     });
+    if (id !== loadId) return;
     if (result.data) shooters = result.data.shooters;
     else error = failure(result);
+  }
+
+  function commitSearch() {
+    const q = query.trim();
+    const before = router.search;
+    updateQuery({ q: q || null }, { push: true });
+    if (router.search === before) {
+      void load(q);
+    }
   }
 
   function onenter(e: KeyboardEvent) {
     if (e.key !== "Enter") return;
     clearTimeout(timer);
-    load();
+    commitSearch();
   }
 
   function onsearch() {
     clearTimeout(timer);
-    timer = setTimeout(load, 250);
+    timer = setTimeout(commitSearch, 250);
   }
 
   async function imported(s: Shooter) {
     importing = false;
+    clearTimeout(timer);
     query = "";
     notice = `Saved ${s.first_name} ${s.last_name}.`;
-    await load();
+    const before = router.search;
+    updateQuery({ q: null });
+    if (router.search === before) await load("");
   }
 
   async function merged(target: Shooter) {
@@ -78,7 +94,14 @@
     await load();
   }
 
-  onMount(load);
+  $effect(() => {
+    const q = queryParams().get("q") ?? "";
+    clearTimeout(timer);
+    query = q;
+    void load(q);
+  });
+
+  onDestroy(() => clearTimeout(timer));
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -229,15 +252,19 @@
               const s = b.shooter;
               blocked = null;
               setArchived(s, !s.archived);
-            }}>{b.shooter.archived ? "Unarchive" : "Archive"}</Button
+            }}
           >
+            {b.shooter.archived ? "Unarchive" : "Archive"}
+          </Button>
           <Button
             variant="secondary"
             onclick={() => {
               merging = b.shooter;
               blocked = null;
-            }}>Merge into…</Button
+            }}
           >
+            Merge into…
+          </Button>
           <Button onclick={() => (blocked = null)}>Close</Button>
         </div>
       </div>
@@ -292,8 +319,10 @@
                 variant="secondary"
                 size="sm"
                 aria-expanded={expanded === s.id}
-                onclick={() => toggleMatches(s)}>{entriesLabel(s.entry_count)}</Button
+                onclick={() => toggleMatches(s)}
               >
+                {entriesLabel(s.entry_count)}
+              </Button>
               {#if expanded === s.id}
                 <ul class="m-0 mt-2 list-disc pl-5">
                   {#each matches as m (m.id)}
@@ -311,24 +340,25 @@
             <div class="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onclick={() => edit(s)}>Edit</Button>
               {#if s.archived}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}
-                  >Unarchive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}>
+                  Unarchive
+                </Button>
               {:else}
-                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}
-                  >Archive</Button
-                >
+                <Button variant="secondary" size="sm" onclick={() => setArchived(s, true)}>
+                  Archive
+                </Button>
               {/if}
-              <Button variant="secondary" size="sm" onclick={() => (merging = s)}
-                >Merge into…</Button
-              >
+              <Button variant="secondary" size="sm" onclick={() => (merging = s)}>
+                Merge into…
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
                 aria-disabled={s.entry_count > 0 ? "true" : undefined}
                 onclick={() => (s.entry_count > 0 ? explainBlocked(s) : (pendingDelete = s))}
-                >Delete</Button
               >
+                Delete
+              </Button>
             </div>
           </td>
         </tr>

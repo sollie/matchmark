@@ -86,6 +86,7 @@
   }
 
   let pendingDelete = $state<Range | null>(null);
+  let confirmingRemoveLogo = $state(false);
 
   function deleteRange(range: Range) {
     pendingDelete = null;
@@ -254,30 +255,38 @@
                     variant="secondary"
                     size="sm"
                     onclick={() => startRename(range)}
-                    aria-label={`Rename range ${range.name}`}>Rename</Button
+                    aria-label={`Rename range ${range.name}`}
                   >
+                    Rename
+                  </Button>
                   {#if range.archived}
                     <Button
                       variant="secondary"
                       size="sm"
                       onclick={() => archiveRange(range, false)}
-                      aria-label={`Restore range ${range.name}`}>Restore</Button
+                      aria-label={`Restore range ${range.name}`}
                     >
+                      Restore
+                    </Button>
                   {:else if range.id !== club.defaultRangeId}
                     <Button
                       variant="secondary"
                       size="sm"
                       onclick={() => archiveRange(range, true)}
-                      aria-label={`Archive range ${range.name}`}>Archive</Button
+                      aria-label={`Archive range ${range.name}`}
                     >
+                      Archive
+                    </Button>
                   {/if}
                   {#if range.id !== club.defaultRangeId}
                     <Button
                       variant="danger"
                       size="sm"
                       onclick={() => (pendingDelete = range)}
-                      aria-label={`Delete range ${range.name}`}>Delete</Button
+                      aria-label={`Delete range ${range.name}`}
                     >
+                      Delete
+                    </Button>
                   {/if}
                 </div>
               {/if}
@@ -300,11 +309,17 @@
       <h2 id="club-logo-heading" class="m-0 text-lg">Club logo</h2>
       {#if club.hasLogo}
         <img
-          class="max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt p-2"
+          class="h-auto w-auto max-h-24 max-w-48 self-start rounded-md border border-border bg-surface-alt object-contain p-2"
           src={clubLogoUrl(club.version)}
+          width={club.logoWidth || undefined}
+          height={club.logoHeight || undefined}
           alt="Current club logo"
         />
-        <div><Button variant="secondary" onclick={removeLogo}>Remove logo</Button></div>
+        <div>
+          <Button variant="secondary" onclick={() => (confirmingRemoveLogo = true)}>
+            Remove logo
+          </Button>
+        </div>
       {:else}
         <p class="m-0 text-muted">No logo uploaded.</p>
       {/if}
@@ -332,5 +347,18 @@
     confirmLabel="Delete"
     onconfirm={async () => void (await deleteRange(target))}
     oncancel={() => (pendingDelete = null)}
+  />
+{/if}
+
+{#if confirmingRemoveLogo}
+  <ConfirmDialog
+    title="Remove club logo?"
+    description="This permanently deletes the club logo from results, PDFs and scorecards."
+    confirmLabel="Remove logo"
+    onconfirm={async () => {
+      confirmingRemoveLogo = false;
+      await removeLogo();
+    }}
+    oncancel={() => (confirmingRemoveLogo = false)}
   />
 {/if}

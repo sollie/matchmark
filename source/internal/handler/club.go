@@ -16,17 +16,28 @@ func (h *Handler) clubPublicRoutes(r chi.Router) {
 }
 
 type clubResponse struct {
-	Name    string `json:"name"`
-	Palette string `json:"palette"`
-	HasLogo bool   `json:"has_logo"`
-	Version int64  `json:"version"`
+	Name       string `json:"name"`
+	Palette    string `json:"palette"`
+	HasLogo    bool   `json:"has_logo"`
+	LogoWidth  int    `json:"logo_width"`
+	LogoHeight int    `json:"logo_height"`
+	Version    int64  `json:"version"`
 
 	UnclassifiedClass string `json:"unclassified_class"`
 	DefaultRangeID    *int64 `json:"default_range_id"`
 }
 
 func toClubResponse(c service.ClubSettings) clubResponse {
-	return clubResponse{Name: c.Name, Palette: c.Palette, HasLogo: c.HasLogo, Version: c.Version, UnclassifiedClass: c.UnclassifiedClass, DefaultRangeID: c.DefaultRangeID}
+	return clubResponse{
+		Name:              c.Name,
+		Palette:           c.Palette,
+		HasLogo:           c.HasLogo,
+		LogoWidth:         c.LogoWidth,
+		LogoHeight:        c.LogoHeight,
+		Version:           c.Version,
+		UnclassifiedClass: c.UnclassifiedClass,
+		DefaultRangeID:    c.DefaultRangeID,
+	}
 }
 
 func (h *Handler) getClub(w http.ResponseWriter, r *http.Request) {

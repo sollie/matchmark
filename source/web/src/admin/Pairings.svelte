@@ -7,6 +7,7 @@
   import type { components } from "../lib/api/schema";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import ErrorState from "../lib/ui/ErrorState.svelte";
   import Field from "../lib/ui/Field.svelte";
@@ -32,6 +33,7 @@
   let pairings = $state<Pairing[]>([]);
   let lane = $state<number | null>(null);
   let issued = $state<{ lane: number; url: string; svg: string } | null>(null);
+  let pendingRevoke = $state<Pairing | null>(null);
   const command = new Command(load);
 
   const active = $derived(pairings.filter((p) => !p.revoked).length);
@@ -127,22 +129,26 @@
     <EmptyState title="No devices paired." heading="h3" />
   {:else}
     <Table label="Pairings">
-      <thead
-        ><tr><th>Lane</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead
-      >
+      <thead>
+        <tr><th>Lane</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
+      </thead>
       <tbody>
         {#each pairings as p (p.id)}
           <tr>
             <td>{p.lane}</td>
-            <td
-              ><Badge tone={p.revoked ? "neutral" : "success"}
-                >{p.revoked ? "revoked" : "paired"}</Badge
-              ></td
-            >
+            <td>
+              <Badge tone={p.revoked ? "neutral" : "success"}>
+                {p.revoked ? "revoked" : "paired"}
+              </Badge>
+            </td>
             <td class="text-right">
-              {#if !p.revoked}<Button variant="danger" size="sm" onclick={() => revoke(p)}
-                  >Revoke</Button
-                >{/if}
+              {#if !p.revoked}<Button
+                  variant="danger"
+                  size="sm"
+                  onclick={() => (pendingRevoke = p)}
+                >
+                  Revoke
+                </Button>{/if}
             </td>
           </tr>
         {/each}
@@ -150,3 +156,18 @@
     </Table>
   {/if}
 </section>
+
+{#if pendingRevoke}
+  {@const target = pendingRevoke}
+  <ConfirmDialog
+    title={`Revoke pairing for lane ${target.lane}?`}
+    description="The paired device will be disconnected immediately and will need a new pairing link to score."
+    confirmLabel="Revoke"
+    onconfirm={async () => {
+      const pairing = target;
+      pendingRevoke = null;
+      await revoke(pairing);
+    }}
+    oncancel={() => (pendingRevoke = null)}
+  />
+{/if}
