@@ -21,15 +21,22 @@ const writes = (calls: ReturnType<typeof setup>["calls"]) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("CompetitionForm", () => {
-  it("explains a missing name, focuses it, and saves nothing", async () => {
+  it("explains a missing name, focuses it, links the error via aria-describedby, and saves nothing", async () => {
     const { calls, saved, user } = setup();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Enter a competition name.");
     const nameInput = screen.getByLabelText("Competition name");
+    expect(nameInput.getAttribute("aria-describedby")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Enter a competition name.");
     expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(nameInput.getAttribute("aria-describedby")).toBe(alert.id);
     expect(document.activeElement).toBe(nameInput);
     expect(writes(calls)).toHaveLength(0);
     expect(saved).not.toHaveBeenCalled();
+
+    await user.type(nameInput, "Spring");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(nameInput.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("uses native date inputs and rejects an end date before the start date", async () => {

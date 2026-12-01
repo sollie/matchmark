@@ -11,17 +11,28 @@
   let { forced = false, ondone = () => {} }: { forced?: boolean; ondone?: () => void } = $props();
 
   const minLength = 16;
+  const uid = $props.id();
+  const confirmErrorId = `${uid}-confirm-error`;
 
   let current = $state("");
   let next = $state("");
   let confirm = $state("");
+  let showMismatch = $state(false);
   let error = $state("");
   let done = $state(false);
   let busy = $state(false);
 
   const lengthMet = $derived(next.length >= minLength);
   const matches = $derived(confirm !== "" && confirm === next);
-  const mismatch = $derived(confirm !== "" && confirm !== next);
+  const mismatch = $derived(showMismatch && confirm !== next);
+
+  function onConfirmBlur() {
+    if (confirm !== "" && confirm !== next) showMismatch = true;
+  }
+
+  function onPasswordInput() {
+    if (confirm === next || confirm === "") showMismatch = false;
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -30,6 +41,7 @@
     error = "";
     done = false;
     if (next !== confirm) {
+      showMismatch = true;
       error = "The new passwords do not match";
       await tick();
       focusFirstInvalid(form);
@@ -42,6 +54,7 @@
     busy = false;
     if (response.ok) {
       current = next = confirm = "";
+      showMismatch = false;
       done = true;
       await refreshAdminSession();
       ondone();
@@ -97,6 +110,7 @@
             minlength={minLength}
             maxlength={128}
             required
+            oninput={onPasswordInput}
           />
           <p
             class={["m-0 text-sm", lengthMet ? "text-success-fg" : "text-muted"]}
@@ -115,11 +129,15 @@
             autocomplete="new-password"
             enterkeyhint="done"
             aria-invalid={mismatch ? "true" : undefined}
+            aria-describedby={mismatch ? confirmErrorId : undefined}
             minlength={minLength}
             maxlength={128}
             required
+            onblur={onConfirmBlur}
+            oninput={onPasswordInput}
           />
           <p
+            id={mismatch ? confirmErrorId : undefined}
             class={["m-0 min-h-5 text-sm", matches ? "text-success-fg" : "text-danger-fg"]}
             aria-live="polite"
           >
