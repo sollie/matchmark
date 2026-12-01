@@ -200,6 +200,7 @@
     >
       <span class="text-xl font-semibold">Remote control code</span>
       <strong
+        translate="no"
         class="code font-mono text-7xl font-extrabold tracking-[0.15em] text-fg sm:text-8xl min-[90rem]:text-9xl"
       >
         {control.registration.code}
@@ -272,7 +273,7 @@
             <Badge tone="success">Live</Badge>
             <span class="text-muted">Updated {clockTime(feed.updated)}</span>
           {:else}
-            <Badge tone="neutral">Loading</Badge>
+            <Badge tone="neutral">Loading…</Badge>
           {/if}
         </div>
       </div>

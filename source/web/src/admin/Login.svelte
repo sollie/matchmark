@@ -47,6 +47,7 @@
         class="block h-22 w-auto dark-theme:hidden"
         src="/brand/logo-stacked.svg"
         alt="MatchMark"
+        translate="no"
         width="163"
         height="88"
       />
@@ -54,6 +55,7 @@
         class="hidden h-22 w-auto dark-theme:block"
         src="/brand/logo-stacked-dark.svg"
         alt="MatchMark"
+        translate="no"
         width="163"
         height="88"
       />

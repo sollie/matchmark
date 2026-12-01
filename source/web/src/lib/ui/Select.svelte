@@ -9,7 +9,7 @@
     value = $bindable(""),
     items,
     label,
-    placeholder = "Select",
+    placeholder = "Select…",
     disabled = false,
     class: className,
     onValueChange,

@@ -154,7 +154,7 @@
         spellcheck={false}
         bind:value={text}
         maxlength={100}
-        placeholder="Name, club or WAID"
+        placeholder="Name, club or WAID…"
       />
     </Field>
     <Button type="submit" busy={searching} disabled={!text.trim()}>Search</Button>

@@ -410,7 +410,9 @@ describe("Spectator remote control", () => {
     renderPage();
     await screen.findByRole("combobox");
     await userEvent.click(await menuItem("Enable remote control"));
-    expect(await screen.findByText("ABC234")).toBeTruthy();
+    const code = await screen.findByText("ABC234");
+    expect(code).toBeTruthy();
+    expect(code.getAttribute("translate")).toBe("no");
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ token: "tok", code: "ABC234" });
     await waitFor(() => expect(screenAuth).toBe("Bearer tok"));
     expect(screen.queryByRole("combobox")).toBeNull();

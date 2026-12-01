@@ -146,6 +146,7 @@
             autocorrect="off"
             autocapitalize="characters"
             spellcheck={false}
+            translate="no"
             class="font-mono tracking-widest uppercase"
             required
           />
@@ -155,7 +156,7 @@
             name="screen_name"
             bind:value={name}
             maxlength={60}
-            placeholder="Screen N"
+            placeholder="Screen N…"
             autocomplete="off"
           />
         </Field>
@@ -177,7 +178,7 @@
     >
       <Field label="Match for all screens">
         <NativeSelect name="all_match_id" bind:value={allMatch} required>
-          <option value="" disabled>Select a match</option>
+          <option value="" disabled>Select a match…</option>
           {#each matches as m (m.id)}
             <option value={String(m.id)}>{label(m)}</option>
           {/each}
@@ -282,7 +283,7 @@
 {#if pendingRemove}
   {@const target = pendingRemove}
   <ConfirmDialog
-    title={`Remove screen "${target.name}"?`}
+    title={`Remove screen “${target.name}”?`}
     description="The display will leave remote control and will need to be approved again to reconnect."
     confirmLabel="Remove"
     onconfirm={async () => {

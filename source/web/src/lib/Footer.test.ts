@@ -7,7 +7,9 @@ describe("Footer", () => {
   it("shows copyright, build version and repository link", async () => {
     stubFetch((c) => (c.path === "/api/version" ? { body: { version: "v1.2.3" } } : undefined));
     render(Footer);
-    expect(await screen.findByText("MatchMark v1.2.3")).toBeTruthy();
+    const brand = await screen.findByText("MatchMark v1.2.3");
+    expect(brand).toBeTruthy();
+    expect(brand.getAttribute("translate")).toBe("no");
     expect(screen.getByText("© 2026 Pål Sollie")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Source code on GitHub" });
     expect(link.getAttribute("href")).toBe("https://github.com/sollie/matchmark");

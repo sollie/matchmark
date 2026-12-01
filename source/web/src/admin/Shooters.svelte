@@ -215,7 +215,7 @@
         bind:value={query}
         oninput={onsearch}
         onkeydown={onenter}
-        placeholder="Name or WAID"
+        placeholder="Name or WAID…"
       />
     </Field>
     <Button variant="secondary" aria-expanded={importing} onclick={() => (importing = !importing)}>
@@ -337,7 +337,7 @@
     </thead>
     <tbody>
       {#each shooters as s (s.id)}
-        <tr>
+        <tr class="[content-visibility:auto] [contain-intrinsic-size:auto_none_auto_4rem]">
           <td>
             <div class="flex flex-col items-start gap-1">
               <span class="font-semibold">

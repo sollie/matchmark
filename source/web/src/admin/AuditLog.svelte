@@ -136,7 +136,7 @@
       <Input
         name="action"
         bind:value={action}
-        placeholder="e.g. segment.lock"
+        placeholder="e.g. segment.lock…"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="none"
@@ -163,7 +163,7 @@
           <td class="font-mono text-sm">{e.action}</td>
           <td>{e.target}</td>
           <td>{e.details}</td>
-          <td class="font-mono text-sm">{e.ip}</td>
+          <td class="font-mono text-sm" translate="no">{e.ip}</td>
         </tr>
       {:else}
         <tr><td colspan="6" class="text-muted">No entries match.</td></tr>

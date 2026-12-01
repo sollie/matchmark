@@ -188,7 +188,7 @@ test.describe("matches", () => {
 
     await page.getByRole("button", { name: "Back to draft" }).click();
     await expect(confirmDialog(page)).toContainText(
-      "Return this match to draft? Devices will show 'not started' and spectators won't see the match until you start it again. Only possible while no hits are entered.",
+      "Return this match to draft? Devices will show “not started” and spectators won't see the match until you start it again. Only possible while no hits are entered.",
     );
     await confirmDialog(page).getByRole("button", { name: "Back to draft" }).click();
     await expect(page.getByText("draft", { exact: true })).toBeVisible();

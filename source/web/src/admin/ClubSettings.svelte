@@ -185,7 +185,7 @@
       if (!response.ok) {
         command.fail(
           response.status === 422
-            ? "The logo must be a PNG or JPEG of at most 512 KB and 2048 by 2048 pixels."
+            ? "The logo must be a PNG or JPEG of at most 512\u00a0KB and 2048 by 2048 pixels."
             : `Request failed (${response.status})`,
         );
         return;
@@ -376,7 +376,9 @@
         </Field>
         <Button type="submit" busy={uploadingLogo}>Upload logo</Button>
       </form>
-      <p class="m-0 text-sm text-muted">PNG or JPEG, at most 512 KB and 2048 by 2048 pixels.</p>
+      <p class="m-0 text-sm text-muted">
+        PNG or JPEG, at most 512&nbsp;KB and 2048 by 2048 pixels.
+      </p>
     </section>
   {/if}
 </div>
@@ -384,7 +386,7 @@
 {#if pendingDelete}
   {@const target = pendingDelete}
   <ConfirmDialog
-    title={`Delete range "${target.name}"?`}
+    title={`Delete range “${target.name}”?`}
     description="This permanently removes the range."
     confirmLabel="Delete"
     onconfirm={async () => void (await deleteRange(target))}

@@ -120,7 +120,7 @@
           label="Finished match"
           value={id ?? ""}
           items={options}
-          placeholder={loaded && matches.length === 0 ? "No finished matches" : "Select a match"}
+          placeholder={loaded && matches.length === 0 ? "No finished matches" : "Select a match…"}
           onValueChange={pick}
         />
       </div>
@@ -304,6 +304,7 @@
   {/if}
   <p class="print:hidden"><a href="/">Live standings</a></p>
   <p class="mt-4 hidden text-[9pt] print:block">
-    Scored with MatchMark · <a href={brand.repoUrl}>{brand.repoUrl}</a>
+    Scored with <span translate="no">{brand.name}</span> ·
+    <a href={brand.repoUrl} translate="no">{brand.repoUrl}</a>
   </p>
 </main>

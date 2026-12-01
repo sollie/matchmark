@@ -95,7 +95,7 @@
     <form class="flex flex-wrap items-end gap-3" onsubmit={pair}>
       <Field label="Lane" class="w-full sm:w-56">
         <NativeSelect name="lane" aria-label="Pairing lane" bind:value={lane} required>
-          <option value={null} disabled>Select lane</option>
+          <option value={null} disabled>Select lane…</option>
           {#each lanes as l (l)}<option value={l}>Lane {l}</option>{/each}
         </NativeSelect>
       </Field>
@@ -129,6 +129,7 @@
           name="pairing_url"
           readonly
           spellcheck={false}
+          translate="no"
           value={issued.url}
           onfocus={(e) => e.currentTarget.select()}
         />

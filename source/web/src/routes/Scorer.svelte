@@ -44,6 +44,7 @@
       class="block h-8 w-auto"
       src="/brand/logo-horizontal-dark.svg"
       alt="MatchMark"
+      translate="no"
       width="158"
       height="32"
     />
@@ -54,11 +55,11 @@
       {#if !scorer.token}
         <Badge tone="warning">Unpaired</Badge>
       {:else if scorer.connection === "stale"}
-        <Badge tone="warning"><WifiOff class="size-4" aria-hidden="true" />Reconnecting</Badge>
+        <Badge tone="warning"><WifiOff class="size-4" aria-hidden="true" />Reconnecting…</Badge>
       {:else if scorer.session}
         <Badge tone="success">Paired</Badge>
       {:else}
-        <Badge tone="neutral">Pairing</Badge>
+        <Badge tone="neutral">Pairing…</Badge>
       {/if}
     </span>
   </header>

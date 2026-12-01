@@ -44,14 +44,14 @@
       draft: {
         title: "Back to draft",
         description:
-          "Return this match to draft? Devices will show 'not started' and spectators won't see the match until you start it again. Only possible while no hits are entered.",
+          "Return this match to draft? Devices will show “not started” and spectators won't see the match until you start it again. Only possible while no hits are entered.",
         confirmLabel: "Back to draft",
         tone: "primary" as const,
         run: () => page.backToDraft(),
       },
       delete: {
         title: "Delete match",
-        description: `Delete match "${match?.name ?? ""}" and all its results? This cannot be undone.`,
+        description: `Delete match “${match?.name ?? ""}” and all its results? This cannot be undone.`,
         confirmLabel: "Delete match",
         tone: "danger" as const,
         run: () => page.remove(),
@@ -66,8 +66,9 @@
   <a
     href="/admin"
     class="inline-flex min-h-11 w-fit items-center gap-1 text-link outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
-    ><ArrowLeft class="size-4" aria-hidden="true" /> Matches</a
   >
+    <ArrowLeft class="size-4" aria-hidden="true" /> Matches
+  </a>
   {#if page.match}
     {@const match = page.match}
     <header class="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-card">
@@ -105,9 +106,9 @@
         {#if !editing}
           <Button variant="secondary" onclick={() => (editing = true)}>Edit match</Button>
         {/if}
-        <Button variant="danger" class="sm:ml-auto" onclick={() => (pending = "delete")}
-          >Delete match</Button
-        >
+        <Button variant="danger" class="sm:ml-auto" onclick={() => (pending = "delete")}>
+          Delete match
+        </Button>
       </div>
     </header>
     {#if page.error}<ErrorState title={page.error} />{/if}

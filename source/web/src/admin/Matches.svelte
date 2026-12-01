@@ -372,7 +372,7 @@
   {@const comp = deletingCompetition}
   <ConfirmDialog
     title="Delete competition"
-    description={`Delete competition "${comp.name}"? It has no matches. This cannot be undone.`}
+    description={`Delete competition “${comp.name}”? It has no matches. This cannot be undone.`}
     confirmLabel="Delete competition"
     onconfirm={async () => {
       const target = comp;

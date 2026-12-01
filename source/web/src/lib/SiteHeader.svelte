@@ -21,6 +21,7 @@
       class="block h-8 w-auto"
       src="/brand/logo-horizontal-dark.svg"
       alt="MatchMark"
+      translate="no"
       width="158"
       height="32"
     />
