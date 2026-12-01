@@ -17,23 +17,24 @@ async function openShooters(page: Page) {
 }
 
 test.describe("shooters", () => {
-  test("adding a shooter lists it", async ({ adminPage: page }) => {
+  test("adding a shooter manually lists it", async ({ adminPage: page }) => {
     const lastName = uniqueLastName("Added");
     await openShooters(page);
 
-    const form = page.locator("form");
-    await form.getByLabel("Last name").fill(lastName);
-    await form.getByLabel("First name").fill("Ada");
-    await form.getByLabel("Country").fill("SWE");
-    await form.getByLabel("Club").fill("Added Club");
-    await form.getByRole("button", { name: "Add shooter" }).click();
+    await page.getByRole("button", { name: "Add shooter manually" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add shooter manually" });
+    await dialog.getByLabel("Last name").fill(lastName);
+    await dialog.getByLabel("First name").fill("Ada");
+    await dialog.getByLabel("Country").fill("SWE");
+    await dialog.getByLabel("Club").fill("Added Club");
+    await dialog.getByRole("button", { name: "Save shooter" }).click();
 
+    await expect(dialog).toHaveCount(0);
     const added = row(page, lastName);
     await expect(added).toBeVisible();
     await expect(added.getByRole("cell", { name: `Ada ${lastName}` })).toBeVisible();
     await expect(added.getByRole("cell", { name: "SWE" })).toBeVisible();
     await expect(added.getByRole("cell", { name: "Added Club" })).toBeVisible();
-    await expect(form.getByLabel("Last name")).toHaveValue("");
   });
 
   test("a shooter shows one chip per Category with a Classification", async ({
@@ -56,7 +57,7 @@ test.describe("shooters", () => {
     });
     await createShooter(admin, { last_name: lastName });
     await openShooters(page);
-    await page.getByRole("searchbox", { name: "Search shooters" }).fill(lastName);
+    await page.getByRole("searchbox", { name: "Filter shooters" }).fill(lastName);
 
     const chips = row(page, lastName).getByRole("list", { name: "Classifications" });
     await expect(chips.getByRole("listitem")).toHaveCount(1);
@@ -68,9 +69,8 @@ test.describe("shooters", () => {
   }) => {
     await openShooters(page);
 
-    const form = page
-      .locator("form")
-      .filter({ has: page.getByRole("button", { name: "Add shooter" }) });
+    await page.getByRole("button", { name: "Add shooter manually" }).click();
+    const form = page.getByRole("form", { name: "Manual shooter entry" });
     const labels = await form.locator("label").allTextContents();
     expect(labels.findIndex((l) => l.startsWith("First name"))).toBeLessThan(
       labels.findIndex((l) => l.startsWith("Last name")),
@@ -121,7 +121,7 @@ test.describe("shooters", () => {
     ).toBeVisible();
   });
 
-  test("editing a shooter saves the change and cancelling restores the add form", async ({
+  test("editing a shooter in a dialog saves the change and cancelling leaves it untouched", async ({
     adminPage: page,
     admin,
   }) => {
@@ -132,31 +132,30 @@ test.describe("shooters", () => {
     const other = await createShooter(admin, { last_name: uniqueLastName("Untouched") });
     await openShooters(page);
 
-    const form = page.locator("form");
     await row(page, shooter.last_name).getByRole("button", { name: "Edit" }).click();
-    await expect(form.getByLabel("Last name")).toHaveValue(shooter.last_name);
-    await expect(form.getByLabel("Club")).toHaveValue("Old Club");
-    await expect(form.getByRole("button", { name: "Save" })).toBeVisible();
-    await expect(form.getByRole("button", { name: "Add shooter" })).toHaveCount(0);
+    const dialog = page.getByRole("dialog", {
+      name: `Edit ${shooter.first_name} ${shooter.last_name}`,
+    });
+    await expect(dialog.getByLabel("Last name")).toHaveValue(shooter.last_name);
+    await expect(dialog.getByLabel("Club")).toHaveValue("Old Club");
 
-    await form.getByLabel("Club").fill("New Club");
-    await form.getByRole("button", { name: "Save" }).click();
+    await dialog.getByLabel("Club").fill("New Club");
+    await dialog.getByRole("button", { name: "Save" }).click();
 
+    await expect(dialog).toHaveCount(0);
     await expect(
       row(page, shooter.last_name).getByRole("cell", { name: "New Club" }),
     ).toBeVisible();
     await expect(row(page, other.last_name).getByRole("cell", { name: "E2E Club" })).toBeVisible();
-    await expect(form.getByRole("button", { name: "Add shooter" })).toBeVisible();
 
     await row(page, other.last_name).getByRole("button", { name: "Edit" }).click();
-    await expect(form.getByLabel("Last name")).toHaveValue(other.last_name);
-    await form.getByRole("button", { name: "Cancel" }).click();
+    const otherDialog = page.getByRole("dialog", {
+      name: `Edit ${other.first_name} ${other.last_name}`,
+    });
+    await expect(otherDialog.getByLabel("Last name")).toHaveValue(other.last_name);
+    await otherDialog.getByRole("button", { name: "Cancel" }).click();
 
-    await expect(form.getByRole("button", { name: "Add shooter" })).toBeVisible();
-    await expect(form.getByRole("button", { name: "Save" })).toHaveCount(0);
-    await expect(form.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-    await expect(form.getByLabel("Last name")).toHaveValue("");
-    await expect(form.getByLabel("Club")).toHaveValue("");
+    await expect(otherDialog).toHaveCount(0);
     await expect(row(page, other.last_name)).toBeVisible();
   });
 
@@ -238,7 +237,8 @@ test.describe("shooters", () => {
     const lastName = uniqueLastName("Incomplete");
     await openShooters(page);
 
-    const form = page.locator("form");
+    await page.getByRole("button", { name: "Add shooter manually" }).click();
+    const form = page.getByRole("form", { name: "Manual shooter entry" });
     const requests: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shooters"))
@@ -247,33 +247,65 @@ test.describe("shooters", () => {
 
     await form.getByLabel("Last name").fill(lastName);
     await form.getByLabel("First name").fill("Partial");
-    await form.getByRole("button", { name: "Add shooter" }).click();
+    await form.getByLabel("Country").fill("NOR");
+    await form.getByRole("button", { name: "Save shooter" }).click();
 
     expect(
       await form.getByLabel("Club").evaluate((el: HTMLInputElement) => el.validity.valueMissing),
     ).toBe(true);
     expect(requests).toHaveLength(0);
-    await expect(row(page, lastName)).toHaveCount(0);
     await expect(form.getByLabel("Last name")).toHaveValue(lastName);
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(row(page, lastName)).toHaveCount(0);
   });
 
-  test("local search narrows the list by name or WAID", async ({ adminPage: page, admin }) => {
+  test("local search narrows the list by name or WAID and escalates empty results to WA1500", async ({
+    adminPage: page,
+    admin,
+  }) => {
     const found = await createShooter(admin, {
       last_name: uniqueLastName("Findable"),
       waid: `E${Date.now()}`,
     });
     const hidden = await createShooter(admin, { last_name: uniqueLastName("Hidden") });
+    const remoteName = uniqueLastName("Escalated").replace(" ", "");
+    const remoteWaid = `W${Date.now()}`;
+    await page.route("**/api/wa1500/search*", (route) =>
+      route.fulfill({
+        json: {
+          results: [
+            {
+              waid: remoteWaid,
+              first_name: "Eva",
+              last_name: remoteName,
+              country: "SWE",
+              club: "Escalated Club",
+            },
+          ],
+        },
+      }),
+    );
     await openShooters(page);
 
-    await page.getByLabel("Search shooters").fill(found.waid);
+    await page.getByLabel("Filter shooters").fill(found.waid);
     await expect(row(page, found.last_name)).toBeVisible();
     await expect(row(page, hidden.last_name)).toHaveCount(0);
 
-    await page.getByLabel("Search shooters").fill("no-such-shooter-zzz");
+    await page.getByLabel("Filter shooters").fill(remoteName);
     await expect(page.getByText("No matching shooters.")).toBeVisible();
+    await page.getByRole("button", { name: `Search wa1500.org for “${remoteName}”` }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Import from WA1500" });
+    await expect(dialog.getByRole("textbox", { name: "Search WA1500" })).toHaveValue(remoteName);
+    await dialog.getByRole("button", { name: `Import Eva ${remoteName}` }).click();
+    await expect(dialog.getByText("Imported")).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(row(page, remoteName)).toBeVisible();
   });
 
-  test("importing a WA1500 hit lists the shooter", async ({ adminPage: page }) => {
+  test("importing a WA1500 hit lists the shooter and stays open for multi-import", async ({
+    adminPage: page,
+  }) => {
     const lastName = uniqueLastName("Imported").replace(" ", "");
     const waid = `W${Date.now()}`;
     await page.route("**/api/wa1500/search*", (route) =>
@@ -287,11 +319,13 @@ test.describe("shooters", () => {
     );
     await openShooters(page);
     await page.getByRole("button", { name: "Import from WA1500" }).click();
-    await page.getByRole("textbox", { name: "Search WA1500" }).fill(lastName);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Import from WA1500" });
+    await dialog.getByRole("textbox", { name: "Search WA1500" }).fill(lastName);
+    await dialog.getByRole("button", { name: "Search", exact: true }).click();
 
-    const importButton = page.getByRole("button", { name: `Import Ida ${lastName}` });
-    await importButton.click();
+    await dialog.getByRole("button", { name: `Import Ida ${lastName}` }).click();
+    await expect(dialog.getByText("Imported", { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
 
     await expect(page.getByRole("status")).toContainText(`Saved Ida ${lastName}`);
     const added = row(page, lastName);
@@ -331,6 +365,10 @@ test.describe("shooters", () => {
 
     const dialog = page.getByRole("dialog", { name: "Name already exists" });
     await dialog.getByRole("button", { name: /Update Tim .* Local Club/ }).click();
+    await page
+      .getByRole("dialog", { name: "Import from WA1500" })
+      .getByRole("button", { name: "Done" })
+      .click();
 
     const updated = row(page, existing.last_name);
     await expect(updated.getByRole("cell", { name: "Remote Club" })).toBeVisible();
@@ -370,7 +408,7 @@ test.describe("shooters", () => {
       .click();
     await expect(row(page, shooter.last_name)).toHaveCount(0);
 
-    await page.getByLabel("Search shooters").fill(shooter.last_name);
+    await page.getByLabel("Filter shooters").fill(shooter.last_name);
     const archived = row(page, shooter.last_name);
     await expect(archived.getByText("Archived")).toBeVisible();
     await archived.getByRole("button", { name: "Unarchive" }).click();
@@ -441,6 +479,10 @@ test.describe("shooters", () => {
 
     await expect(page.getByText("matched an archived shooter")).toBeVisible();
     await page.getByRole("button", { name: "Unarchive", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Import from WA1500" })
+      .getByRole("button", { name: "Done" })
+      .click();
     await expect(page.getByRole("status")).toContainText(`Saved Ida ${lastName}`);
     await expect(row(page, lastName).getByRole("cell", { name: "Remote Club" })).toBeVisible();
   });
@@ -537,7 +579,7 @@ test.describe("shooters", () => {
     const second = await createShooter(admin, { last_name: uniqueLastName("UrlBeta") });
     await openShooters(page);
 
-    const search = page.getByLabel("Search shooters");
+    const search = page.getByLabel("Filter shooters");
     await search.fill(first.last_name);
     await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(first.last_name);
     await expect(row(page, first.last_name)).toBeVisible();

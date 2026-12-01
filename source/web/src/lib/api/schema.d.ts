@@ -1614,6 +1614,7 @@ export interface components {
             last_name: string;
             country: string;
             club: string;
+            exists?: boolean;
         };
         Rulebook: {
             courses: components["schemas"]["RulebookCourse"][];

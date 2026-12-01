@@ -575,12 +575,11 @@ describe("Entries awaiting acceptance", () => {
     });
     const user = userEvent.setup();
     await user.type(screen.getByRole("combobox", { name: "Shooter" }), "ande");
-    await user.click(await screen.findByRole("option", { name: "Search WA1500 / add new" }));
+    await user.click(await screen.findByRole("option", { name: "Search WA1500 for “ande”…" }));
     expect((screen.getByRole("textbox", { name: "Search WA1500" }) as HTMLInputElement).value).toBe(
       "ande",
     );
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await user.click(screen.getByRole("button", { name: "Import Mike Anderson" }));
+    await user.click(await screen.findByRole("button", { name: "Import Mike Anderson" }));
     await waitFor(() =>
       expect((screen.getByRole("combobox", { name: "Shooter" }) as HTMLInputElement).value).toBe(
         "Mike Anderson",

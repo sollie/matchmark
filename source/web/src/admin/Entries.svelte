@@ -151,6 +151,7 @@
       {#key pickerKey}
         <ShooterPicker
           exclude={entered}
+          excludeLabel="Entered"
           required
           error={editor.shooterError}
           initial={editor.chosen}
@@ -180,19 +181,13 @@
       </Field>
       <div class="flex flex-wrap items-center gap-3 sm:pt-6">
         <Button type="submit" busy={editor.adding}>Add entry</Button>
-        <a
-          href="/admin/shooters"
-          class="inline-flex min-h-11 items-center text-link outline-offset-2 focus-visible:outline-3 focus-visible:outline-focus"
-        >
-          Manage shooters
-        </a>
       </div>
     </form>
     {#if importQuery !== null}
       <Wa1500Import
         query={importQuery}
         onsaved={importSaved}
-        oncancel={() => (importQuery = null)}
+        onclose={() => (importQuery = null)}
       />
     {/if}
   {/if}

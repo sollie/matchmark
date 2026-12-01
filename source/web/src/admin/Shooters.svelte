@@ -5,7 +5,7 @@
   import { queryParams, router, updateQuery } from "../lib/router.svelte";
   import type { components } from "../lib/api/schema";
   import Wa1500Import from "./Wa1500Import.svelte";
-  import NameFields from "./NameFields.svelte";
+  import ShooterForm from "./ShooterForm.svelte";
   import ShooterMerge from "./ShooterMerge.svelte";
   import Badge from "../lib/ui/Badge.svelte";
   import Button from "../lib/ui/Button.svelte";
@@ -16,30 +16,21 @@
   import Input from "../lib/ui/Input.svelte";
   import Table from "../lib/ui/Table.svelte";
   import ClassChips from "../lib/ClassChips.svelte";
-  import { normalizeFirstName, normalizeLastName } from "../lib/names";
 
   type Shooter = components["schemas"]["Shooter"];
   type ShooterListItem = components["schemas"]["ShooterListItem"];
   type ShooterMatch = components["schemas"]["ShooterDetail"]["matches"][number];
   type ShooterInput = components["schemas"]["ShooterInput"];
 
-  const blank = (): ShooterInput => ({
-    last_name: "",
-    first_name: "",
-    country: "NOR",
-    club: "",
-    waid: "",
-  });
-
   let shooters = $state<ShooterListItem[]>([]);
   let expanded = $state<number | null>(null);
   let matches = $state<ShooterMatch[]>([]);
-  let form = $state<ShooterInput>(blank());
-  let editing = $state<number | null>(null);
+  let editing = $state<ShooterListItem | null>(null);
+  let editError = $state("");
   let saving = $state(false);
   let error = $state("");
   let query = $state("");
-  let importing = $state(false);
+  let importDialog = $state<{ mode: "wa1500" | "manual"; query: string } | null>(null);
   let notice = $state("");
   let merging = $state<ShooterListItem | null>(null);
   let blocked = $state<{ shooter: ShooterListItem; matches: ShooterMatch[] } | null>(null);
@@ -77,14 +68,13 @@
     timer = setTimeout(commitSearch, 250);
   }
 
+  function openImport(mode: "wa1500" | "manual", initialQuery = "") {
+    importDialog = { mode, query: initialQuery };
+  }
+
   async function imported(s: Shooter) {
-    importing = false;
-    clearTimeout(timer);
-    query = "";
     notice = `Saved ${s.first_name} ${s.last_name}.`;
-    const before = router.search;
-    updateQuery({ q: null });
-    if (router.search === before) await load("");
+    await load(query);
   }
 
   async function merged(target: Shooter) {
@@ -104,29 +94,20 @@
 
   onDestroy(() => clearTimeout(timer));
 
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
-    if (saving) return;
-    error = "";
-    const body = {
-      ...form,
-      first_name: normalizeFirstName(form.first_name),
-      last_name: normalizeLastName(form.last_name),
-    };
+  async function saveEdit(body: ShooterInput) {
+    if (!editing || saving) return;
+    editError = "";
     saving = true;
     try {
-      const result =
-        editing === null
-          ? await api.POST("/api/shooters", { body })
-          : await api.PUT("/api/shooters/{shooterID}", {
-              params: { path: { shooterID: editing } },
-              body,
-            });
+      const result = await api.PUT("/api/shooters/{shooterID}", {
+        params: { path: { shooterID: editing.id } },
+        body,
+      });
       if (!result.response.ok) {
-        error = failure(result);
+        editError = failure(result);
         return;
       }
-      cancel();
+      editing = null;
       await load();
     } finally {
       saving = false;
@@ -162,20 +143,14 @@
 
   const entriesLabel = (n: number) => `Entered in ${n} ${n === 1 ? "match" : "matches"}`;
 
-  function edit(s: Shooter) {
-    editing = s.id;
-    form = {
-      last_name: s.last_name,
-      first_name: s.first_name,
-      country: s.country,
-      club: s.club,
-      waid: s.waid,
-    };
+  function startEdit(s: ShooterListItem) {
+    editError = "";
+    editing = s;
   }
 
-  function cancel() {
+  function cancelEdit() {
     editing = null;
-    form = blank();
+    editError = "";
   }
 
   async function setArchived(s: ShooterListItem, archive: boolean) {
@@ -201,28 +176,29 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <h1 class="m-0 text-xl">Shooters</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="m-0 text-xl">Shooters</h1>
+    <div class="flex flex-wrap gap-2">
+      <Button onclick={() => openImport("wa1500")}>Import from WA1500</Button>
+      <Button variant="secondary" onclick={() => openImport("manual")}>Add shooter manually</Button>
+    </div>
+  </div>
   {#if error}<ErrorState title={error} />{/if}
   {#if notice}<p class="m-0 text-success-fg" role="status">{notice}</p>{/if}
 
-  <div class="flex flex-wrap items-end gap-3">
-    <Field label="Search shooters" class="min-w-64 flex-1">
-      <Input
-        type="search"
-        name="q"
-        enterkeyhint="search"
-        autocomplete="off"
-        spellcheck={false}
-        bind:value={query}
-        oninput={onsearch}
-        onkeydown={onenter}
-        placeholder="Name or WAID…"
-      />
-    </Field>
-    <Button variant="secondary" aria-expanded={importing} onclick={() => (importing = !importing)}>
-      Import from WA1500
-    </Button>
-  </div>
+  <Field label="Filter shooters" class="max-w-md">
+    <Input
+      type="search"
+      name="q"
+      enterkeyhint="search"
+      autocomplete="off"
+      spellcheck={false}
+      bind:value={query}
+      oninput={onsearch}
+      onkeydown={onenter}
+      placeholder="Filter by name or WAID…"
+    />
+  </Field>
 
   {#if merging}
     <ShooterMerge source={merging} onmerged={merged} oncancel={() => (merging = null)} />
@@ -282,48 +258,42 @@
     </Dialog>
   {/if}
 
-  {#if importing}
-    <Wa1500Import onsaved={imported} oncancel={() => (importing = false)} />
+  {#if importDialog}
+    <Wa1500Import
+      query={importDialog.query}
+      initialMode={importDialog.mode}
+      multi
+      onsaved={imported}
+      onclose={() => (importDialog = null)}
+    />
   {/if}
 
-  <form
-    class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-card"
-    onsubmit={save}
-  >
-    <NameFields bind:first={form.first_name} bind:last={form.last_name} />
-    <Field label="Country" class="w-24">
-      <Input
-        name="country"
-        autocomplete="country"
-        autocapitalize="characters"
-        spellcheck={false}
-        bind:value={form.country}
-        maxlength={3}
-        required
-      />
-    </Field>
-    <Field label="Club">
-      <Input
-        name="club"
-        autocomplete="organization"
-        bind:value={form.club}
-        maxlength={128}
-        required
-      />
-    </Field>
-    <Field label="WAID (blank for new shooter)">
-      <Input
-        name="waid"
-        inputmode="numeric"
-        autocomplete="off"
-        spellcheck={false}
-        bind:value={form.waid}
-        maxlength={32}
-      />
-    </Field>
-    <Button type="submit" busy={saving}>{editing === null ? "Add shooter" : "Save"}</Button>
-    {#if editing !== null}<Button variant="secondary" onclick={cancel}>Cancel</Button>{/if}
-  </form>
+  {#if editing}
+    {@const current = editing}
+    <Dialog
+      title={`Edit ${current.first_name} ${current.last_name}`}
+      autofocus={'input[name="first_name"]'}
+      onclose={cancelEdit}
+    >
+      <div class="flex flex-col gap-3">
+        {#if editError}<ErrorState title={editError} />{/if}
+        <ShooterForm
+          ariaLabel="Edit shooter"
+          initial={{
+            last_name: current.last_name,
+            first_name: current.first_name,
+            country: current.country,
+            club: current.club,
+            waid: current.waid,
+          }}
+          submitLabel="Save"
+          busy={saving}
+          onsubmit={saveEdit}
+          oncancel={cancelEdit}
+        />
+      </div>
+    </Dialog>
+  {/if}
 
   <Table label="Shooters list">
     <thead>
@@ -377,7 +347,7 @@
           </td>
           <td>
             <div class="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onclick={() => edit(s)}>Edit</Button>
+              <Button variant="secondary" size="sm" onclick={() => startEdit(s)}>Edit</Button>
               {#if s.archived}
                 <Button variant="secondary" size="sm" onclick={() => setArchived(s, false)}>
                   Unarchive
@@ -404,7 +374,20 @@
       {:else}
         <tr>
           <td colspan="6" class="text-muted">
-            {query.trim() ? "No matching shooters." : "No shooters yet."}
+            {#if query.trim()}
+              <div class="flex flex-wrap items-center gap-3">
+                <span>No matching shooters.</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onclick={() => openImport("wa1500", query.trim())}
+                >
+                  Search wa1500.org for “{query.trim()}”
+                </Button>
+              </div>
+            {:else}
+              No shooters yet.
+            {/if}
           </td>
         </tr>
       {/each}
