@@ -3,6 +3,7 @@ import {
   addEntry,
   createPairing,
   createShooter,
+  deviceAction,
   deviceLock,
   loadCourses,
   setCounts,
@@ -241,6 +242,24 @@ export interface SeededLiveMatch {
   currentSegment: number;
 }
 
+async function ensureShooter(api: APIRequestContext, spec: CaptureShooterSpec) {
+  const { shooters } = await checked<{ shooters: { id: number; waid?: string }[] }>(
+    await api.get("/api/shooters"),
+    "list shooters",
+  );
+  const existing = shooters.find((s) => s.waid === spec.waid);
+  if (existing) {
+    return existing;
+  }
+  return createShooter(api, {
+    last_name: spec.last_name,
+    first_name: spec.first_name,
+    country: spec.country,
+    club: spec.club,
+    waid: spec.waid,
+  });
+}
+
 export async function seedLiveMatch(
   api: APIRequestContext,
   baseURL: string,
@@ -288,13 +307,7 @@ export async function seedLiveMatch(
 
   const entries: SeededEntry[] = [];
   for (const spec of CAPTURE_SHOOTERS) {
-    const shooter = await createShooter(api, {
-      last_name: spec.last_name,
-      first_name: spec.first_name,
-      country: spec.country,
-      club: spec.club,
-      waid: spec.waid,
-    });
+    const shooter = await ensureShooter(api, spec);
     const entryId = await addEntry(api, matchId, shooter.id, spec.lane, spec.category);
     entries.push({ spec, shooterId: shooter.id, entryId });
   }
@@ -327,27 +340,27 @@ export async function seedLiveMatch(
     return lanes[(idx - 1 + lanes.length) % lanes.length];
   };
 
-  for (const entry of entries) {
-    if (entry.spec.segmentFourState === "awaiting") {
-      const scorerLane = scorerLaneFor(entry.spec.lane);
-      if (!pairings.has(scorerLane)) {
-        pairings.set(scorerLane, await createPairing(api, matchId, scorerLane));
-      }
-    }
+  for (const lane of lanes) {
+    pairings.set(lane, await createPairing(api, matchId, lane));
   }
 
   const currentShots = course.segmentShots[currentSegment - 1];
   for (const entry of entries) {
     const counts = ringCountsForSegment(currentShots, entry.spec.profile, 0);
+    const scorerLane = scorerLaneFor(entry.spec.lane);
+    const scorerPairing = pairings.get(scorerLane);
+    if (!scorerPairing) {
+      throw new Error(`Missing pairing for scorer lane ${scorerLane}`);
+    }
     if (entry.spec.segmentFourState === "accepted") {
-      await setCounts(api, matchId, entry.entryId, currentSegment, counts, true);
-    } else if (entry.spec.segmentFourState === "awaiting") {
-      const scorerLane = scorerLaneFor(entry.spec.lane);
-      const pairing = pairings.get(scorerLane);
-      if (!pairing) {
-        throw new Error(`Missing pairing for scorer lane ${scorerLane}`);
+      const targetPairing = pairings.get(entry.spec.lane);
+      if (!targetPairing) {
+        throw new Error(`Missing pairing for target lane ${entry.spec.lane}`);
       }
-      await deviceLock(baseURL, pairing.token, currentSegment, counts);
+      await deviceLock(baseURL, scorerPairing.token, currentSegment, counts);
+      await deviceAction(baseURL, targetPairing.token, currentSegment, "accept");
+    } else if (entry.spec.segmentFourState === "awaiting") {
+      await deviceLock(baseURL, scorerPairing.token, currentSegment, counts);
     }
   }
 
