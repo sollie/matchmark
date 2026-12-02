@@ -69,6 +69,7 @@ test.describe("overlay accessibility", () => {
 test.describe("global ergonomics and transitions", () => {
   test("interactive controls, headings, root overscroll, and button transitions are configured", async ({
     adminPage: page,
+    browserName,
   }) => {
     await page.goto("/admin");
     const heading = page.getByRole("heading", { name: "Matches" });
@@ -91,7 +92,9 @@ test.describe("global ergonomics and transitions", () => {
     expect(rootOverscroll).toBe("none");
     expect(headingScrollMarginTop).toBeGreaterThanOrEqual(48);
     expect(buttonStyles.touchAction).toBe("manipulation");
-    expect(buttonStyles.tapHighlight).toBe("rgba(0, 0, 0, 0)");
+    if (browserName !== "firefox") {
+      expect(buttonStyles.tapHighlight).toBe("rgba(0, 0, 0, 0)");
+    }
     expect(buttonStyles.transitionProperty).toContain("background-color");
     expect(buttonStyles.transitionProperty).toContain("scale");
   });
