@@ -74,3 +74,30 @@ func TestScorecardGridHasOneColumnPerSegment(t *testing.T) {
 		t.Fatalf("grid\n got %q\nwant %q", got, want)
 	}
 }
+
+func TestWrapLinesSplitsFullNamesAcrossTwoLinesWithoutTruncation(t *testing.T) {
+	fonts, err := loadCardFonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	segWidth := (cardWidth - 2*cardMargin - 140 - 110) / 6
+	maxWidth := segWidth - 16
+
+	for _, tc := range []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"short name stays single line", "Kari", []string{"Kari"}},
+		{"scorer full name wraps cleanly", "Oskar NYGAARD", []string{"Oskar", "NYGAARD"}},
+		{"shooter full name wraps cleanly", "Elena SOLVANG", []string{"Elena", "SOLVANG"}},
+		{"multi-word surname keeps words intact", "Anna-Lena VON BERG", []string{"Anna-Lena", "VON BERG"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := wrapLines(fonts.small, tc.in, maxWidth)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("wrapLines(%q, %d) = %q, want %q", tc.in, maxWidth, got, tc.want)
+			}
+		})
+	}
+}
