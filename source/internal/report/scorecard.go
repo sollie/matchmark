@@ -25,8 +25,10 @@ const (
 	cardMargin      = 48
 	logoHeight      = 96
 	rowHeight       = 46
+	nameRowHeight   = 64
 	headerRowHeight = 74
 	infoRows        = 3
+	nameBodyRows    = 2
 	summaryBodyRows = 3
 	adminScorer     = "Range admin"
 )
@@ -40,7 +42,8 @@ func scorecardLayout() (headerBottom, infoTop, tableTop int) {
 
 func scorecardHeight(bodyRows int) int {
 	_, _, tableTop := scorecardLayout()
-	return tableTop + headerRowHeight + bodyRows*rowHeight + 36 + cardMargin
+	normalRows := bodyRows - nameBodyRows
+	return tableTop + headerRowHeight + normalRows*rowHeight + nameBodyRows*nameRowHeight + 36 + cardMargin
 }
 
 func ScorecardDimensions() (int, int) {
@@ -162,20 +165,22 @@ func ScorecardPNG(d ScorecardData) ([]byte, error) {
 	y := tableTop
 	fillRect(img, image.Rect(cardMargin, y, cardWidth-cardMargin, y+headerRowHeight), colorHeader)
 	drawHeaderRow(img, fonts, columns, y, grid[0])
-	y += headerRowHeight - rowHeight
+	y += headerRowHeight
 	for i, cells := range grid[1:] {
-		y += rowHeight
 		hline(img, cardMargin, cardWidth-cardMargin, y)
-		face := fonts.regular
 		switch {
 		case i == len(grid)-4:
-			face = fonts.bold
+			drawRow(img, fonts.bold, colorInk, columns, y, cells)
+			y += rowHeight
 		case i >= len(grid)-3:
-			face = fonts.small
+			drawWrappedRow(img, fonts.small, colorInk, columns, y, nameRowHeight, cells)
+			y += nameRowHeight
+		default:
+			drawRow(img, fonts.regular, colorInk, columns, y, cells)
+			y += rowHeight
 		}
-		drawRow(img, face, colorInk, columns, y, cells)
 	}
-	drawText(img, fonts.small, colorMuted, cardMargin, y+rowHeight+36, "Only accepted segments are counted.")
+	drawText(img, fonts.small, colorMuted, cardMargin, y+36, "Only accepted segments are counted.")
 
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
@@ -274,6 +279,46 @@ func drawRow(img *image.RGBA, face font.Face, c color.Color, columns []cardColum
 		}
 		x += col.width
 	}
+}
+
+func drawWrappedRow(img *image.RGBA, face font.Face, c color.Color, columns []cardColumn, top, height int, cells []string) {
+	x := cardMargin
+	for i, col := range columns {
+		lines := wrapLines(face, cells[i], col.width-16)
+		for j, line := range lines {
+			baseline := top + height/2 + 7
+			if len(lines) == 2 {
+				baseline = top + 26 + j*24
+			}
+			if col.left {
+				drawText(img, face, c, x+8, baseline, line)
+			} else {
+				drawText(img, face, c, x+col.width-8-textWidth(face, line), baseline, line)
+			}
+		}
+		x += col.width
+	}
+}
+
+func wrapLines(face font.Face, s string, maxWidth int) []string {
+	if s == "" || textWidth(face, s) <= maxWidth {
+		return []string{s}
+	}
+	words := strings.Fields(s)
+	if len(words) < 2 {
+		return []string{fitText(face, s, maxWidth)}
+	}
+	split := 1
+	for i := 2; i < len(words); i++ {
+		if textWidth(face, strings.Join(words[:i], " ")) <= maxWidth {
+			split = i
+		} else {
+			break
+		}
+	}
+	first := fitText(face, strings.Join(words[:split], " "), maxWidth)
+	second := fitText(face, strings.Join(words[split:], " "), maxWidth)
+	return []string{first, second}
 }
 
 func scaledLogo(data []byte) image.Image {
