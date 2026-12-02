@@ -1,12 +1,19 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, openMatch, section, test } from "../helpers";
 import { attachErrorGuards, captureScreenshot, resolveOutputDir, setMode } from "./harness";
-import { ringCountsForSegment, seedLiveMatch } from "./seed";
+import { ringCountsForSegment, scorerLaneFor, seedLiveMatch } from "./seed";
 
 function laneRow(room: Locator, lane: number): Locator {
   return room
     .locator("tbody tr")
     .filter({ has: room.page().locator("td:first-child", { hasText: new RegExp(`^${lane}$`) }) });
+}
+
+async function dismissContinueIfVisible(page: Page): Promise<void> {
+  const button = page.getByRole("button", { name: "Continue" });
+  if (await button.isVisible()) {
+    await button.click();
+  }
 }
 
 async function openPairedDevice(
@@ -31,8 +38,7 @@ test.describe("capture paired device and control room", () => {
     }
 
     const lanes = seeded.entries.map((e) => e.spec.lane);
-    const targetIdx = lanes.indexOf(targetEntry.spec.lane);
-    const scorerLane = lanes[(targetIdx - 1 + lanes.length) % lanes.length];
+    const scorerLane = scorerLaneFor(lanes, targetEntry.spec.lane);
     const pairing = seeded.pairings.get(scorerLane);
     if (!pairing) {
       throw new Error(`Expected pairing for scorer lane ${scorerLane}`);
@@ -49,10 +55,7 @@ test.describe("capture paired device and control room", () => {
     try {
       const { page: device, guards } = await openPairedDevice(phoneContext, pairing.token);
 
-      const continueButton = device.getByRole("button", { name: "Continue" });
-      if (await continueButton.isVisible()) {
-        await continueButton.click();
-      }
+      await dismissContinueIfVisible(device);
 
       const expectedHeading = `Scoring lane ${targetEntry.spec.lane}: ${targetEntry.spec.first_name} ${targetEntry.spec.last_name}`;
       await expect(device.getByRole("heading", { name: expectedHeading })).toBeVisible();
@@ -72,10 +75,7 @@ test.describe("capture paired device and control room", () => {
       await expect(device.locator("#save-status")).toHaveText("Saved ✓");
 
       const assertScorerReady = async () => {
-        const cont = device.getByRole("button", { name: "Continue" });
-        if (await cont.isVisible()) {
-          await cont.click();
-        }
+        await dismissContinueIfVisible(device);
         await expect(device.getByRole("heading", { name: expectedHeading })).toBeVisible();
         await expect(device.getByText("Paired", { exact: true })).toBeVisible();
         await expect(device.locator(".total strong")).toHaveText(String(shots));

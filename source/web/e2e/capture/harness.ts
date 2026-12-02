@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type PageScreenshotOptions } from "@playwright/test";
@@ -13,8 +13,8 @@ const defaultOutputDir = resolve(
   "../../../../.screenshots",
 );
 
-export function resolveOutputDir(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env[CAPTURE_OUT_DIR_ENV]?.trim();
+export function resolveOutputDir(): string {
+  const configured = process.env[CAPTURE_OUT_DIR_ENV]?.trim();
   return configured ? resolve(configured) : defaultOutputDir;
 }
 
@@ -23,25 +23,24 @@ export function prepareOutputDir(dir: string): string {
   return dir;
 }
 
-export function assertValidPng(filePath: string): void {
-  const stats = statSync(filePath);
-  if (stats.size <= pngSignature.byteLength) {
-    throw new Error(`Captured PNG is empty or truncated: ${filePath} (${stats.size} bytes)`);
+export function assertValidPngBytes(bytes: Buffer, label: string): void {
+  if (bytes.byteLength <= pngSignature.byteLength) {
+    throw new Error(`Captured PNG is empty or truncated: ${label} (${bytes.byteLength} bytes)`);
   }
-  const header = readFileSync(filePath).subarray(0, pngSignature.byteLength);
-  if (!header.equals(pngSignature)) {
-    throw new Error(`Captured file is not a valid PNG: ${filePath}`);
+  if (!bytes.subarray(0, pngSignature.byteLength).equals(pngSignature)) {
+    throw new Error(`Captured file is not a valid PNG: ${label}`);
   }
 }
 
+export function assertValidPng(filePath: string): void {
+  assertValidPngBytes(readFileSync(filePath), filePath);
+}
+
 export function writeCaptureFile(dir: string, filename: string, bytes: Buffer): string {
-  if (bytes.byteLength === 0) {
-    throw new Error(`Refusing to write empty capture file: ${filename}`);
-  }
+  assertValidPngBytes(bytes, filename);
   prepareOutputDir(dir);
   const filePath = join(dir, filename);
   writeFileSync(filePath, bytes);
-  assertValidPng(filePath);
   return filePath;
 }
 

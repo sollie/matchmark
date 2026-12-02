@@ -1,6 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import {
   addEntry,
+  checked,
   createPairing,
   createShooter,
   deviceAction,
@@ -50,7 +51,7 @@ export interface ShotProfile {
   eightRatio: number;
 }
 
-export interface CaptureShooterSpec {
+export interface ShooterSpec {
   lane: number;
   last_name: string;
   first_name: string;
@@ -60,6 +61,9 @@ export interface CaptureShooterSpec {
   category: string;
   classification: ClassificationLevel;
   profile: ShotProfile;
+}
+
+export interface CaptureShooterSpec extends ShooterSpec {
   segmentFourState: "accepted" | "awaiting" | "in_progress";
 }
 
@@ -162,15 +166,12 @@ export const CAPTURE_SHOOTERS: readonly CaptureShooterSpec[] = [
   },
 ];
 
-async function checked<T>(
-  response: Awaited<ReturnType<APIRequestContext["get"]>>,
-  what: string,
-): Promise<T> {
-  if (!response.ok()) {
-    throw new Error(`${what} failed: ${response.status()} ${await response.text()}`);
+export function scorerLaneFor(lanes: readonly number[], targetLane: number): number {
+  const idx = lanes.indexOf(targetLane);
+  if (idx === -1) {
+    throw new Error(`Lane ${targetLane} not found in match lanes`);
   }
-  const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return lanes[(idx - 1 + lanes.length) % lanes.length];
 }
 
 export function ringCountsForSegment(shots: number, profile: ShotProfile, variance = 0) {
@@ -226,23 +227,26 @@ export async function startNextSegment(api: APIRequestContext, matchId: number) 
   );
 }
 
-export interface SeededEntry {
-  spec: CaptureShooterSpec;
+export interface SeededEntry<T extends ShooterSpec = CaptureShooterSpec> {
+  spec: T;
   shooterId: number;
   entryId: number;
 }
 
-export interface SeededLiveMatch {
+export interface SeededMatch<T extends ShooterSpec = ShooterSpec> {
   range: { id: number; name: string };
   competition: { id: number; name: string };
   match: { id: number; name: string; date: string; course: string };
   course: Course;
-  entries: SeededEntry[];
+  entries: SeededEntry<T>[];
   pairings: Map<number, { id: number; lane: number; token: string }>;
+}
+
+export interface SeededLiveMatch extends SeededMatch<CaptureShooterSpec> {
   currentSegment: number;
 }
 
-async function ensureShooter(api: APIRequestContext, spec: CaptureShooterSpec) {
+async function ensureShooter(api: APIRequestContext, spec: ShooterSpec) {
   const { shooters } = await checked<{ shooters: { id: number; waid?: string }[] }>(
     await api.get("/api/shooters"),
     "list shooters",
@@ -260,10 +264,10 @@ async function ensureShooter(api: APIRequestContext, spec: CaptureShooterSpec) {
   });
 }
 
-export async function seedLiveMatch(
+export async function seedActiveMatch<T extends ShooterSpec>(
   api: APIRequestContext,
-  baseURL: string,
-): Promise<SeededLiveMatch> {
+  shooters: readonly T[],
+): Promise<SeededMatch<T>> {
   const courses = await loadCourses(api);
   const course = courses.find((c) => c.key === CAPTURE_MATCH.course);
   if (!course) {
@@ -305,8 +309,8 @@ export async function seedLiveMatch(
     group_by_category: true,
   });
 
-  const entries: SeededEntry[] = [];
-  for (const spec of CAPTURE_SHOOTERS) {
+  const entries: SeededEntry<T>[] = [];
+  for (const spec of shooters) {
     const shooter = await ensureShooter(api, spec);
     const entryId = await addEntry(api, matchId, shooter.id, spec.lane, spec.category);
     entries.push({ spec, shooterId: shooter.id, entryId });
@@ -318,36 +322,48 @@ export async function seedLiveMatch(
     await setEntryClassification(api, matchId, entry.entryId, entry.spec.classification);
   }
 
+  const pairings = new Map<number, { id: number; lane: number; token: string }>();
+  for (const entry of entries) {
+    pairings.set(entry.spec.lane, await createPairing(api, matchId, entry.spec.lane));
+  }
+
+  return {
+    range,
+    competition: { id: competitionId, name: CAPTURE_COMPETITION.name },
+    match: { id: matchId, ...CAPTURE_MATCH },
+    course,
+    entries,
+    pairings,
+  };
+}
+
+export async function seedLiveMatch(
+  api: APIRequestContext,
+  baseURL: string,
+): Promise<SeededLiveMatch> {
+  const seeded = await seedActiveMatch(api, CAPTURE_SHOOTERS);
+  const { match, course, entries, pairings } = seeded;
+
   const completedSegments = 3;
   for (let segment = 1; segment <= completedSegments; segment++) {
     if (segment > 1) {
-      await startNextSegment(api, matchId);
+      await startNextSegment(api, match.id);
     }
     const shots = course.segmentShots[segment - 1];
     for (const [index, entry] of entries.entries()) {
       const variance = ((index + segment) % 3) - 1;
       const counts = ringCountsForSegment(shots, entry.spec.profile, variance);
-      await setCounts(api, matchId, entry.entryId, segment, counts, true);
+      await setCounts(api, match.id, entry.entryId, segment, counts, true);
     }
   }
 
-  const { current_segment: currentSegment } = await startNextSegment(api, matchId);
-
-  const pairings = new Map<number, { id: number; lane: number; token: string }>();
+  const { current_segment: currentSegment } = await startNextSegment(api, match.id);
   const lanes = entries.map((e) => e.spec.lane);
-  const scorerLaneFor = (targetLane: number) => {
-    const idx = lanes.indexOf(targetLane);
-    return lanes[(idx - 1 + lanes.length) % lanes.length];
-  };
-
-  for (const lane of lanes) {
-    pairings.set(lane, await createPairing(api, matchId, lane));
-  }
-
   const currentShots = course.segmentShots[currentSegment - 1];
+
   for (const entry of entries) {
     const counts = ringCountsForSegment(currentShots, entry.spec.profile, 0);
-    const scorerLane = scorerLaneFor(entry.spec.lane);
+    const scorerLane = scorerLaneFor(lanes, entry.spec.lane);
     const scorerPairing = pairings.get(scorerLane);
     if (!scorerPairing) {
       throw new Error(`Missing pairing for scorer lane ${scorerLane}`);
@@ -365,12 +381,7 @@ export async function seedLiveMatch(
   }
 
   return {
-    range,
-    competition: { id: competitionId, name: CAPTURE_COMPETITION.name },
-    match: { id: matchId, ...CAPTURE_MATCH },
-    course,
-    entries,
-    pairings,
+    ...seeded,
     currentSegment,
   };
 }
