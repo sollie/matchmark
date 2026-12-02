@@ -10,6 +10,7 @@ const dbDir = mkdtempSync(join(tmpdir(), "matchmark-e2e-"));
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: ["**/capture/**"],
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
