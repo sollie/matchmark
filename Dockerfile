@@ -20,7 +20,8 @@ RUN CGO_ENABLED=0 go build -tags musl -trimpath \
     -o /out/matchmark ./cmd/server
 
 FROM alpine:3.24.4
-RUN apk add --no-cache ca-certificates libgcc \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates libgcc \
     && addgroup -g 65532 -S matchmark \
     && adduser -u 65532 -S -G matchmark -H -h /nonexistent matchmark \
     && mkdir -p /data /var/cache/turso \
