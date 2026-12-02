@@ -35,6 +35,7 @@ Thumbs.db
 node_modules/
 source/web/test-results/
 source/web/playwright-report/
+.screenshots/
 
 # —— SPA build output (source/web/dist is replaced by the real build) ——
 source/web/dist/*

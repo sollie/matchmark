@@ -99,7 +99,7 @@ function ringCounts(partial: Partial<RingCounts> = {}): RingCounts {
   return { x: 0, "10": 0, "9": 0, "8": 0, "7": 0, "0": 0, miss: 0, ...partial };
 }
 
-async function checked<T>(
+export async function checked<T>(
   response: Awaited<ReturnType<APIRequestContext["get"]>>,
   what: string,
 ): Promise<T> {

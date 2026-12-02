@@ -98,6 +98,18 @@ Not covered by the browser suite: the score log (Go tests, ADR 0007), accessible
 
 Tests seed data through the admin API with unique names and send a unique `X-Forwarded-For` per client so each one has its own login rate limit. The e2e server trusts `127.0.0.1`, and `docker-compose.e2e.yml` sets `TRUSTED_PROXY` to the private network ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so the e2e container's peer address is trusted and its forwarded headers are honoured.
 
+### Capturing screenshots
+
+An opt-in Playwright capture flow boots the real server against a clean temporary database, seeds fictional Club, Range, Competition, Match and Shooter data, and writes high-DPI Light and Dark Mode PNGs. It is excluded from `npm run e2e` and CI.
+
+```sh
+cd source/web
+npm run build
+npm run capture:screenshots
+```
+
+Set `CAPTURE_OUT_DIR` to choose the destination directory (default: `.screenshots/` at the repository root, gitignored). Missing directories are created automatically and previous captures are overwritten cleanly.
+
 
 ## Environment variables
 
