@@ -2002,7 +2002,7 @@ paths:
       tags: [reports]
       summary: A zip of the reports of every finished match of the competition, rendered on demand and never stored
       description: |
-        With `format` xlsx, csv or pdf the zip holds one file per finished match, named by match name, date and course. With `all` it holds one folder per match with all three formats. Unfinished matches are skipped and listed in `SKIPPED.txt`. Behind the render guard and audited as a `report.download`.
+        With `format` xlsx or csv the zip holds one file per finished match, named by match name, date and course. With `all` it holds one folder per match with xlsx and csv, plus the single Competition results PDF at the archive root when at least one match is finished. Unfinished matches are skipped and listed in `SKIPPED.txt`. Behind the render guard and audited as a `report.download`.
       security:
         - adminCookie: []
       parameters:
@@ -2011,7 +2011,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [xlsx, csv, pdf, all]
+            enum: [xlsx, csv, all]
       responses:
         '200':
           description: The zip archive
@@ -2075,6 +2075,55 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           description: No finished 1500 match to report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Server busy
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/competitions/{competitionID}/results.pdf:
+    parameters:
+      - $ref: '#/components/parameters/CompetitionID'
+    get:
+      operationId: downloadCompetitionResultsPDF
+      tags: [reports]
+      summary: Competition results PDF of every finished match of the competition, rendered on demand and never stored
+      description: |
+        Includes every finished match across all courses ordered by date then match ID, starting each match on a new page with continuous page numbering and no cover page. Unfinished matches are omitted. Responds 422 when no match is finished. Behind the render guard and audited as a `report.download` with details `pdf`.
+      security:
+        - adminCookie: []
+      responses:
+        '200':
+          description: The Competition results PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: No finished match to report
           content:
             application/json:
               schema:

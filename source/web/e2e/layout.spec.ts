@@ -43,7 +43,9 @@ test.describe("layout", () => {
     await page.goto("/admin");
     await expect(page.getByRole("link", { name: finished.name, exact: true })).toBeVisible();
     for (const name of ["Results report (.xlsx)", "Detailed CSV", "Results PDF"]) {
-      await expect(page.getByRole("link", { name: `${name} for ${finished.name}` })).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: `${name} for ${finished.name}`, exact: true }),
+      ).toBeVisible();
     }
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -1011,7 +1011,7 @@ export interface paths {
         };
         /**
          * A zip of the reports of every finished match of the competition, rendered on demand and never stored
-         * @description With `format` xlsx, csv or pdf the zip holds one file per finished match, named by match name, date and course. With `all` it holds one folder per match with all three formats. Unfinished matches are skipped and listed in `SKIPPED.txt`. Behind the render guard and audited as a `report.download`.
+         * @description With `format` xlsx or csv the zip holds one file per finished match, named by match name, date and course. With `all` it holds one folder per match with xlsx and csv, plus the single Competition results PDF at the archive root when at least one match is finished. Unfinished matches are skipped and listed in `SKIPPED.txt`. Behind the render guard and audited as a `report.download`.
          */
         get: operations["downloadCompetitionResults"];
         put?: never;
@@ -1036,6 +1036,28 @@ export interface paths {
          * @description Filled from the embedded template with the competition start date and name. Matches of other disciplines and unfinished matches are left out. Responds 422 when there is no entry to report. A shooter who shot several matches gets one row per match. Behind the render guard and audited as a `report.download` with details `xlsx 1500`.
          */
         get: operations["downloadCompetitionWorkbook1500"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/competitions/{competitionID}/results.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionID: components["parameters"]["CompetitionID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Competition results PDF of every finished match of the competition, rendered on demand and never stored
+         * @description Includes every finished match across all courses ordered by date then match ID, starting each match on a new page with continuous page numbering and no cover page. Unfinished matches are omitted. Responds 422 when no match is finished. Behind the render guard and audited as a `report.download` with details `pdf`.
+         */
+        get: operations["downloadCompetitionResultsPDF"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4355,7 +4377,7 @@ export interface operations {
     downloadCompetitionResults: {
         parameters: {
             query: {
-                format: "xlsx" | "csv" | "pdf" | "all";
+                format: "xlsx" | "csv" | "all";
             };
             header?: never;
             path: {
@@ -4430,6 +4452,59 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             /** @description No finished 1500 match to report */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Server busy */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadCompetitionResultsPDF: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionID: components["parameters"]["CompetitionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Competition results PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description No finished match to report */
             422: {
                 headers: {
                     [name: string]: unknown;

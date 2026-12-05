@@ -2,15 +2,18 @@ package report
 
 import (
 	"bytes"
+	"compress/zlib"
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/johnfercher/maroto/v2/pkg/components/row"
 	"github.com/johnfercher/maroto/v2/pkg/core"
@@ -166,20 +169,15 @@ func TestResultsColumnsShowDNFRowsAsDNF(t *testing.T) {
 }
 
 func TestPDFFlowKeepsBlockOnOnePage(t *testing.T) {
-	var added []float64
-	f := &pdfFlow{add: func(rows ...core.Row) {
-		for range rows {
-			added = append(added, 0)
-		}
-	}, used: pdfLogoHeight + pdfHeadGap}
+	f := &pdfFlow{header: func() []core.Row { return []core.Row{row.New(pdfLogoHeight), row.New(pdfHeadGap)} }}
 	f.keep(50)
-	if len(added) != 0 {
-		t.Fatal("block that fits must not be pushed down")
+	if len(f.pages) != 1 {
+		t.Fatalf("pages = %d, want 1", len(f.pages))
 	}
 	f.used = pdfPageHeight - pdfFooterHeight - 10
 	f.keep(50)
-	if len(added) != 1 {
-		t.Fatalf("filler rows = %d, want 1 to force a new page", len(added))
+	if len(f.pages) != 2 {
+		t.Fatalf("pages = %d, want 2 to start a new page", len(f.pages))
 	}
 	f.push(pdfSectionHeight, row.New(pdfSectionHeight))
 	if want := pdfLogoHeight + pdfHeadGap + pdfSectionHeight; f.used != want {
@@ -300,5 +298,140 @@ func TestResultsPDFWithClassGroupsRestartsRanks(t *testing.T) {
 	}
 	if got := pageCount(out); got != 1 {
 		t.Fatalf("pages = %d", got)
+	}
+}
+
+func pdfPageTexts(pdf []byte) []string {
+	var pages []string
+	for rest := pdf; ; {
+		start := bytes.Index(rest, []byte("stream"))
+		if start < 0 {
+			break
+		}
+		rest = rest[start+len("stream"):]
+		if bytes.HasPrefix(rest, []byte("\r\n")) {
+			rest = rest[2:]
+		} else if bytes.HasPrefix(rest, []byte("\n")) {
+			rest = rest[1:]
+		}
+		end := bytes.Index(rest, []byte("endstream"))
+		if end < 0 {
+			break
+		}
+		data := rest[:end]
+		rest = rest[end+len("endstream"):]
+		if zr, err := zlib.NewReader(bytes.NewReader(data)); err == nil {
+			inflated, readErr := io.ReadAll(zr)
+			_ = zr.Close()
+			if readErr == nil {
+				data = inflated
+			}
+		}
+		if text := extractPDFStrings(data); text != "" {
+			pages = append(pages, text)
+		}
+	}
+	return pages
+}
+
+func extractPDFStrings(stream []byte) string {
+	if !bytes.Contains(stream, []byte("BT")) || !bytes.Contains(stream, []byte("Tj")) {
+		return ""
+	}
+	var out strings.Builder
+	for i := 0; i < len(stream); i++ {
+		if stream[i] != '(' {
+			continue
+		}
+		var buf []byte
+		for i++; i < len(stream); i++ {
+			if stream[i] == '\\' && i+1 < len(stream) {
+				i++
+				switch stream[i] {
+				case 'n':
+					buf = append(buf, '\n')
+				case 'r':
+					buf = append(buf, '\r')
+				case 't':
+					buf = append(buf, '\t')
+				default:
+					buf = append(buf, stream[i])
+				}
+				continue
+			}
+			if stream[i] == ')' {
+				break
+			}
+			buf = append(buf, stream[i])
+		}
+		if len(buf) >= 2 && len(buf)%2 == 0 && bytes.IndexByte(buf, 0) >= 0 {
+			u16 := make([]uint16, len(buf)/2)
+			for j := range u16 {
+				u16[j] = uint16(buf[2*j])<<8 | uint16(buf[2*j+1])
+			}
+			out.WriteString(string(utf16.Decode(u16)))
+		} else {
+			out.Write(buf)
+		}
+		out.WriteByte('\n')
+	}
+	return out.String()
+}
+
+func TestCompetitionResultsPDFStartsEachMatchOnNewPage(t *testing.T) {
+	first := course150()
+	first.Competition = "Autumn Open"
+	first.Name = "Day One 1500"
+	first.Date = "2026-10-24"
+	first.Referees = []string{"Rita Ref"}
+	first.NewShooters = nil
+
+	second := sampleResults()
+	second.Competition = "Autumn Open"
+	second.Name = "Day Two 40"
+	second.Date = "2026-10-25"
+	second.CourseLabel = "WA1500 40"
+	second.RangeOfficers = []string{"Ola Officer"}
+
+	empty := sampleResults()
+	empty.Competition = "Autumn Open"
+	empty.Name = "Day Three Empty"
+	empty.Date = "2026-10-26"
+	empty.Categories = nil
+	empty.NewShooters = nil
+
+	out, err := CompetitionResultsPDF("Autumn Open", []ResultsPDFData{first, second, empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(out, []byte("%PDF-")) {
+		t.Fatalf("not a PDF: %q", out[:8])
+	}
+	if got := pageCount(out); got != 4 {
+		t.Fatalf("pages = %d, want 4 (1500 + 40 + 40 new shooters + empty)", got)
+	}
+	m := pdfMediaBox.FindSubmatch(out)
+	if m == nil || !strings.HasPrefix(string(m[1]), "841") || !strings.HasPrefix(string(m[2]), "595") {
+		t.Fatalf("media box %q, want landscape A4", m)
+	}
+	pages := pdfPageTexts(out)
+	if len(pages) != 4 {
+		t.Fatalf("text pages = %d, want 4", len(pages))
+	}
+	wantPerPage := [][]string{
+		{"Autumn Open", "Day One 1500", "Rita Ref", "Page 1 of 4"},
+		{"Autumn Open", "Day Two 40", "Ola Officer", "Page 2 of 4"},
+		{"Autumn Open", "Day Two 40", "New shooters", "Page 3 of 4"},
+		{"Autumn Open", "Day Three Empty", "No results.", "Page 4 of 4"},
+	}
+	for i, wants := range wantPerPage {
+		for _, want := range wants {
+			if !strings.Contains(pages[i], want) {
+				t.Fatalf("page %d missing %q", i+1, want)
+			}
+		}
+	}
+	if _, err := CompetitionResultsPDF("Autumn Open", nil); err == nil {
+		t.Fatal("empty match slice must return an error")
 	}
 }

@@ -17,3 +17,5 @@ Alternatives rejected:
 The rules differ on repeat entries: the Norwegian federation allows several Matches of the same category on one day, the international federation does not. MatchMark enforces neither for now, and a human imposes any restriction at signup (see the follow-up validation issue and its planned config toggle). Duplicate WAIDs in the workbook are therefore expected.
 
 With no finished 1500 Match the endpoint answers 422 and the admin UI hides the download. Unfinished 1500 Matches are not listed in the workbook; the UI warns before the download instead.
+
+**Update (#617):** Competition PDF downloads later moved from per-Match PDF zips (`results.zip?format=pdf`) to a single **Competition results PDF** (`GET /api/competitions/{id}/results.pdf`), which is also included at the root of the `Download all` zip. CSV and per-Match XLSX zips remain.

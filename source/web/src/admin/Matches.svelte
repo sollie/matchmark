@@ -31,7 +31,6 @@
   const downloadFormats = [
     { format: "xlsx", label: "XLSX zip", title: "Results reports (.xlsx) zip" },
     { format: "csv", label: "CSV zip", title: "Detailed CSVs zip" },
-    { format: "pdf", label: "PDF zip", title: "Results PDFs zip" },
     { format: "all", label: "Download all", title: "All formats zip" },
   ];
   const matchDownloads = [
@@ -79,15 +78,37 @@
     loaded = true;
   }
 
+  function unfinishedNote(
+    hasFinished: boolean,
+    openMatches: Match[],
+    hasFinished1500: boolean,
+    open1500: Match[],
+  ): string {
+    if (!hasFinished || openMatches.length === 0) return "";
+    const names = (list: Match[]) => list.map((m) => m.name).join(", ");
+    if (!hasFinished1500 || open1500.length === 0) {
+      return `Results PDF leaves out unfinished matches: ${names(openMatches)}.`;
+    }
+    if (openMatches.length === open1500.length) {
+      return `Results PDF and 1500 XLSX leave out unfinished 1500 matches: ${names(open1500)}.`;
+    }
+    return `Results PDF leaves out unfinished matches: ${names(openMatches)}. The 1500 XLSX leaves out unfinished 1500 matches: ${names(open1500)}.`;
+  }
+
   const groups = $derived(
     competitions.map((comp) => {
       const inComp = matches.filter((m) => m.competition_id === comp.id);
       const matches1500 = inComp.filter((m) => is1500(m.course));
+      const hasFinished = inComp.some((m) => m.status === "finished");
+      const openMatches = inComp.filter((m) => m.status !== "finished");
+      const hasFinished1500 = matches1500.some((m) => m.status === "finished");
+      const open1500 = matches1500.filter((m) => m.status !== "finished");
       return {
         comp,
         matches: inComp,
-        hasFinished1500: matches1500.some((m) => m.status === "finished"),
-        open1500: matches1500.filter((m) => m.status !== "finished"),
+        hasFinished,
+        hasFinished1500,
+        note: unfinishedNote(hasFinished, openMatches, hasFinished1500, open1500),
       };
     }),
   );
@@ -250,7 +271,7 @@
     <CompetitionForm saved={competitionSaved} cancel={() => (creatingCompetition = false)} />
   {/if}
 
-  {#each groups as { comp, matches: inComp, hasFinished1500, open1500 } (comp.id)}
+  {#each groups as { comp, matches: inComp, hasFinished, hasFinished1500, note } (comp.id)}
     <section
       class="flex flex-col gap-3 rounded-xl border border-border bg-surface-alt p-4"
       aria-label={`Competition ${comp.name}`}
@@ -286,6 +307,17 @@
             </a>
           {/each}
         {/if}
+        {#if hasFinished}
+          <a
+            class={buttonVariants({ variant: "secondary", size: "sm" })}
+            href={`/api/competitions/${comp.id}/results.pdf`}
+            download
+            title="Competition results PDF"
+            aria-label={`Competition results PDF for ${comp.name}`}
+          >
+            <Download class="size-4" aria-hidden="true" />Results PDF
+          </a>
+        {/if}
         {#if hasFinished1500}
           <a
             class={buttonVariants({ variant: "secondary", size: "sm" })}
@@ -308,12 +340,8 @@
           </Button>
         {/if}
       </div>
-      {#if hasFinished1500 && open1500.length > 0}
-        <p class="m-0 text-sm text-muted" role="note">
-          The 1500 XLSX leaves out unfinished 1500 matches: {open1500
-            .map((m) => m.name)
-            .join(", ")}.
-        </p>
+      {#if note}
+        <p class="m-0 text-sm text-muted" role="note">{note}</p>
       {/if}
       {#if editingCompetition === comp.id}
         <CompetitionForm

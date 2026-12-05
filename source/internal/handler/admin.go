@@ -30,6 +30,7 @@ func (h *Handler) adminRoutes(r chi.Router) {
 	r.Delete("/competitions/{competitionID}", serve(h.deleteCompetition))
 	r.With(h.render.MiddlewareUncoalesced(ResourceByPath)).Get("/competitions/{competitionID}/results.zip", h.competitionDownload)
 	r.With(h.render.MiddlewareUncoalesced(ResourceByPath)).Get("/competitions/{competitionID}/results.xlsx", h.competitionWorkbook1500)
+	r.With(h.render.MiddlewareUncoalesced(ResourceByPath)).Get("/competitions/{competitionID}/results.pdf", h.competitionResultsPDF)
 	r.Post("/matches", serve(h.createMatch))
 	r.Get("/matches", serve(h.listMatches))
 	r.Get("/matches/{matchID}", serve(h.getMatch))
