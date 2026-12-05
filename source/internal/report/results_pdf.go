@@ -29,21 +29,33 @@ import (
 )
 
 const (
-	pdfFamily        = "go"
-	pdfFontSize      = 8.0
-	pdfMutedSize     = 7.0
-	pdfLineHeight    = 3.4
-	pdfPadY          = 0.6
-	pdfRowHeight     = 4.6
-	pdfSectionHeight = 8.0
-	pdfGroupHeight   = 6.0
-	pdfLogoHeight    = 24.0
-	pdfHeadGap       = 2.0
-	pdfMargin        = 12.0
-	pdfFooterHeight  = 8.0
-	pdfPageHeight    = 210.0 - 2*pdfMargin
-	pdfKeepRows      = 2
-	pdfDNF           = "DNF"
+	pdfFamily                = "go"
+	pdfFontSize              = 8.0
+	pdfMutedSize             = 7.0
+	pdfHeaderValueSize       = 9.0
+	pdfHeaderTitleSize       = 13.0
+	pdfLineHeight            = 3.4
+	pdfHeaderLineHeight      = 3.8
+	pdfHeaderFieldGap        = 0.8
+	pdfHeaderTitleLineHeight = 5.5
+	pdfHeaderTitleGap        = 0.5
+	pdfHeaderPadTop          = 1.0
+	pdfHeaderPadBottom       = 1.0
+	pdfHeaderPadLeft         = 2.0
+	pdfHeaderPadRight        = 2.0
+	pdfHeaderValueLeft       = 26.0
+	pdfOfficialsPadY         = 1.5
+	pdfPadY                  = 0.6
+	pdfRowHeight             = 4.6
+	pdfSectionHeight         = 8.0
+	pdfGroupHeight           = 6.0
+	pdfLogoHeight            = 24.0
+	pdfHeadGap               = 2.0
+	pdfMargin                = 12.0
+	pdfFooterHeight          = 8.0
+	pdfPageHeight            = 210.0 - 2*pdfMargin
+	pdfKeepRows              = 2
+	pdfDNF                   = "DNF"
 )
 
 //go:embed matchmark-icon.png
@@ -201,7 +213,14 @@ func matchPages(ms *measurer, d ResultsPDFData, grid int) []core.Page {
 	}
 	ms.sizeColumns(newColumns, newRowCells)
 
-	flow := &pdfFlow{header: func() []core.Row { return headerRows(d, grid) }}
+	_, pageHeaderHeight := headerRows(ms, d, grid)
+	flow := &pdfFlow{
+		header: func() []core.Row {
+			rows, _ := headerRows(ms, d, grid)
+			return rows
+		},
+		headerHeight: pageHeaderHeight,
+	}
 	header, headerHeight := tableHeader(ms, columns, grid)
 	for _, c := range d.Categories {
 		flow.keep(pdfSectionHeight + pdfGroupHeight + headerHeight + pdfKeepRows*pdfRowHeight)
@@ -222,6 +241,9 @@ func matchPages(ms *measurer, d ResultsPDFData, grid int) []core.Page {
 	if len(d.Categories) == 0 {
 		flow.newPage()
 		flow.push(pdfRowHeight, textRow("No results.", grid, props.Text{Size: pdfFontSize, Color: pdfMuted}))
+	}
+	if r, height, ok := officialsRow(ms, d, grid); ok {
+		flow.push(height, r)
 	}
 	if len(d.NewShooters) > 0 {
 		flow.newPage()
@@ -401,7 +423,35 @@ type headerField struct {
 	value string
 }
 
-func headerRows(d ResultsPDFData, grid int) []core.Row {
+func layoutLabeledFields(ms *measurer, fields []headerField, blockWidth, startTop float64) ([]core.Component, float64) {
+	valueWidth := blockWidth - pdfHeaderValueLeft - pdfHeaderPadRight
+	var texts []core.Component
+	top := startTop
+	for i, f := range fields {
+		if i > 0 {
+			top += pdfHeaderFieldGap
+		}
+		texts = append(texts, text.New(f.label+":", props.Text{
+			Size:  pdfFontSize,
+			Top:   top,
+			Left:  pdfHeaderPadLeft,
+			Color: pdfMuted,
+		}))
+		lines := ms.wrap(f.value, pdfHeaderValueSize, false, valueWidth, 0)
+		for n, line := range lines {
+			texts = append(texts, text.New(line, props.Text{
+				Size:  pdfHeaderValueSize,
+				Top:   top + float64(n)*pdfHeaderLineHeight,
+				Left:  pdfHeaderValueLeft,
+				Right: pdfHeaderPadRight,
+			}))
+		}
+		top += float64(len(lines)) * pdfHeaderLineHeight
+	}
+	return texts, top
+}
+
+func headerRows(ms *measurer, d ResultsPDFData, grid int) ([]core.Row, float64) {
 	logoCols := max(grid/8, 1)
 	logo, logoExt := matchMarkIcon, extension.Png
 	if ext, ok := logoExtension(d.LogoType); ok && len(d.Logo) > 0 {
@@ -413,31 +463,38 @@ func headerRows(d ResultsPDFData, grid int) []core.Row {
 	}
 	blocks := d.headerBlocks()
 	textCols := grid - 2*logoCols
-	first := max(textCols/3, 1)
-	second := max((textCols-first)/2, 1)
-	widths := []int{first, second, max(textCols-first-second, 1)}
+	first := max(textCols/2, 1)
+	widths := []int{first, max(textCols-first, 1)}
 	cols := []core.Col{image.NewFromBytesCol(logoCols, logo, logoExt, props.Rect{Center: true, Percent: 100})}
+	bandHeight := pdfLogoHeight
 	for i, block := range blocks {
+		blockWidth := float64(widths[i]) * pdfUnit
 		var texts []core.Component
-		top := 1.0
+		top := pdfHeaderPadTop
 		if i == 0 {
-			texts = append(texts, text.New(title, props.Text{Size: 13, Style: fontstyle.Bold, Top: top, Left: 2}))
-			top += 6
+			titleWidth := blockWidth - pdfHeaderPadLeft - pdfHeaderPadRight
+			titleLines := ms.wrap(title, pdfHeaderTitleSize, true, titleWidth, 0)
+			for n, line := range titleLines {
+				texts = append(texts, text.New(line, props.Text{
+					Size:  pdfHeaderTitleSize,
+					Style: fontstyle.Bold,
+					Top:   top + float64(n)*pdfHeaderTitleLineHeight,
+					Left:  pdfHeaderPadLeft,
+					Right: pdfHeaderPadRight,
+				}))
+			}
+			top += float64(len(titleLines))*pdfHeaderTitleLineHeight + pdfHeaderTitleGap
 		}
-		for _, f := range block {
-			texts = append(texts,
-				text.New(f.label+":", props.Text{Size: 8, Top: top, Left: 2, Color: pdfMuted}),
-				text.New(f.value, props.Text{Size: 9, Top: top, Left: 26}),
-			)
-			top += 4.6
-		}
+		fieldTexts, bottom := layoutLabeledFields(ms, block, blockWidth, top)
+		texts = append(texts, fieldTexts...)
+		bandHeight = max(bandHeight, bottom+pdfHeaderPadBottom)
 		cols = append(cols, col.New(widths[i]).Add(texts...))
 	}
 	cols = append(cols, image.NewFromBytesCol(logoCols, wa1500Logo, extension.Png, props.Rect{Center: true, Percent: 100}))
 	return []core.Row{
-		row.New(pdfLogoHeight).WithStyle(&props.Cell{BackgroundColor: pdfHeaderFill}).Add(cols...),
+		row.New(bandHeight).WithStyle(&props.Cell{BackgroundColor: pdfHeaderFill}).Add(cols...),
 		row.New(pdfHeadGap),
-	}
+	}, bandHeight + pdfHeadGap
 }
 
 func officialsLabel(role string, n int) string {
@@ -447,22 +504,38 @@ func officialsLabel(role string, n int) string {
 	return role
 }
 
+func (d ResultsPDFData) officialsFields() []headerField {
+	var fields []headerField
+	if len(d.Referees) > 0 {
+		fields = append(fields, headerField{officialsLabel("Referee", len(d.Referees)), strings.Join(d.Referees, ", ")})
+	}
+	if len(d.RangeOfficers) > 0 {
+		fields = append(fields, headerField{officialsLabel("Range officer", len(d.RangeOfficers)), strings.Join(d.RangeOfficers, ", ")})
+	}
+	return fields
+}
+
+func officialsRow(ms *measurer, d ResultsPDFData, grid int) (core.Row, float64, bool) {
+	fields := d.officialsFields()
+	if len(fields) == 0 {
+		return nil, 0, false
+	}
+	texts, bottom := layoutLabeledFields(ms, fields, float64(grid)*pdfUnit, pdfOfficialsPadY)
+	height := bottom + pdfOfficialsPadY
+	r := row.New(height).WithStyle(&props.Cell{BackgroundColor: pdfHeaderFill}).Add(col.New(grid).Add(texts...))
+	return r, height, true
+}
+
 func (d ResultsPDFData) headerBlocks() [][]headerField {
-	blocks := [][]headerField{{}, {}, {}}
+	blocks := [][]headerField{{}, {}}
 	if d.Competition != "" {
 		blocks[0] = append(blocks[0], headerField{"Competition", d.Competition})
 	}
 	blocks[0] = append(blocks[0], headerField{"Match", d.Name}, headerField{"Course", d.CourseLabel})
-	if len(d.Referees) > 0 {
-		blocks[1] = append(blocks[1], headerField{officialsLabel("Referee", len(d.Referees)), strings.Join(d.Referees, ", ")})
-	}
-	if len(d.RangeOfficers) > 0 {
-		blocks[1] = append(blocks[1], headerField{officialsLabel("Range officer", len(d.RangeOfficers)), strings.Join(d.RangeOfficers, ", ")})
-	}
 	if d.Range != "" {
 		blocks[1] = append(blocks[1], headerField{"Range", d.Range})
 	}
-	blocks[2] = append(blocks[2], headerField{"Match date", d.Date}, headerField{"Participants", strconv.Itoa(d.participants())})
+	blocks[1] = append(blocks[1], headerField{"Match date", d.Date}, headerField{"Participants", strconv.Itoa(d.participants())})
 	return blocks
 }
 
@@ -586,10 +659,18 @@ func categoryTitle(c ResultsPDFCategory) string {
 }
 
 type pdfFlow struct {
-	header func() []core.Row
-	pages  []core.Page
-	curr   core.Page
-	used   float64
+	header       func() []core.Row
+	headerHeight float64
+	pages        []core.Page
+	curr         core.Page
+	used         float64
+}
+
+func (f *pdfFlow) headerCost() float64 {
+	if f.headerHeight > 0 {
+		return f.headerHeight
+	}
+	return pdfLogoHeight + pdfHeadGap
 }
 
 func (f *pdfFlow) newPage() {
@@ -599,7 +680,7 @@ func (f *pdfFlow) newPage() {
 	}
 	f.curr = p
 	f.pages = append(f.pages, p)
-	f.used = pdfLogoHeight + pdfHeadGap
+	f.used = f.headerCost()
 }
 
 func (f *pdfFlow) push(height float64, r core.Row) {
@@ -615,7 +696,7 @@ func (f *pdfFlow) keep(height float64) {
 		f.newPage()
 		return
 	}
-	if f.used > pdfLogoHeight+pdfHeadGap && f.used+height > pdfPageHeight-pdfFooterHeight {
+	if f.used > f.headerCost() && f.used+height > pdfPageHeight-pdfFooterHeight {
 		f.newPage()
 	}
 }

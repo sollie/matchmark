@@ -216,7 +216,11 @@ func TestRulebookIsPublic(t *testing.T) {
 		}
 		segmentSum := 0.0
 		for _, sg := range course["segments"].([]any) {
-			segmentSum += sg.(map[string]any)["shots"].(float64)
+			seg := sg.(map[string]any)
+			segmentSum += seg["shots"].(float64)
+			if short, ok := seg["short"].(string); !ok || short == "" {
+				t.Errorf("course %s segment %v short = %v", keys[i], seg["number"], seg["short"])
+			}
 		}
 		if segmentSum != shots[i] {
 			t.Errorf("course %s segment shots = %v, want %v", keys[i], segmentSum, shots[i])

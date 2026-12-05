@@ -249,18 +249,82 @@ func TestResultsColumnsHideClassificationRemarksAndSums(t *testing.T) {
 func TestResultsPDFHeaderBlocks(t *testing.T) {
 	d := sampleResults()
 	blocks := d.headerBlocks()
-	if len(blocks[1]) != 0 {
-		t.Fatalf("officials %v, want none when unset", blocks[1])
+	wantMinimal := [][]headerField{
+		{{"Match", "Autumn Match"}, {"Course", "WA1500 150"}},
+		{{"Match date", "2026-10-24"}, {"Participants", "3"}},
+	}
+	if !reflect.DeepEqual(blocks, wantMinimal) {
+		t.Fatalf("blocks %v, want %v", blocks, wantMinimal)
 	}
 	d.Competition, d.Referees, d.RangeOfficers, d.Range = "Autumn Open", []string{"Rita Ref", "Per Pace"}, []string{"Ola Officer"}, "Åsane Range"
 	blocks = d.headerBlocks()
 	want := [][]headerField{
 		{{"Competition", "Autumn Open"}, {"Match", "Autumn Match"}, {"Course", "WA1500 150"}},
-		{{"Referees", "Rita Ref, Per Pace"}, {"Range officer", "Ola Officer"}, {"Range", "Åsane Range"}},
-		{{"Match date", "2026-10-24"}, {"Participants", "3"}},
+		{{"Range", "Åsane Range"}, {"Match date", "2026-10-24"}, {"Participants", "3"}},
 	}
 	if !reflect.DeepEqual(blocks, want) {
 		t.Fatalf("blocks %v, want %v", blocks, want)
+	}
+}
+
+func TestResultsPDFHeaderGrowsForLongFields(t *testing.T) {
+	ms, err := newMeasurer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := sampleResults()
+	_, shortHeight := headerRows(ms, short, pdfGrid)
+	if shortHeight != pdfLogoHeight+pdfHeadGap {
+		t.Fatalf("short header height = %v, want %v", shortHeight, pdfLogoHeight+pdfHeadGap)
+	}
+
+	long := sampleResults()
+	long.ClubName = "Very Long Shooting Club Name That Wraps Onto Two Lines In The Header"
+	long.Competition = "International Western Norway Championship Autumn Open Invitational 2026"
+	long.Name = "WA1500 Pistol and Revolver Main Match Qualification Round"
+	long.Range = "Åsane Skytebane Outdoor 50-Metre Competition Range North"
+	long.NewShooters = nil
+	_, longHeight := headerRows(ms, long, pdfGrid)
+	if longHeight <= pdfLogoHeight+pdfHeadGap {
+		t.Fatalf("long header height = %v, want > %v", longHeight, pdfLogoHeight+pdfHeadGap)
+	}
+
+	var rows []ResultsPDFRow
+	for i := 1; i <= 45; i++ {
+		r := long.Categories[0].Groups[0].Rows[0]
+		r.Rank = i
+		r.LastName = ptr(fmt.Sprintf("Shooter%d", i))
+		rows = append(rows, r)
+	}
+	long.Categories = []ResultsPDFCategory{{Category: "Revolver 1500", Groups: []ResultsPDFGroup{{Rows: rows}}}}
+	out, err := ResultsPDF(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pageCount(out); got < 2 {
+		t.Fatalf("pages = %d, want >= 2 with taller header", got)
+	}
+	pages := pdfPageTexts(out)
+	for i, p := range pages {
+		if !strings.Contains(p, "Qualification") || !strings.Contains(p, "Invitational") {
+			t.Fatalf("page %d missing wrapped header text: %q", i+1, p)
+		}
+	}
+}
+
+func TestPDFFlowUsesDynamicHeaderHeight(t *testing.T) {
+	tall := pdfLogoHeight + 12 + pdfHeadGap
+	f := &pdfFlow{
+		header:       func() []core.Row { return []core.Row{row.New(pdfLogoHeight + 12), row.New(pdfHeadGap)} },
+		headerHeight: tall,
+	}
+	f.push(pdfRowHeight, row.New(pdfRowHeight))
+	if want := tall + pdfRowHeight; f.used != want {
+		t.Fatalf("used = %v, want %v", f.used, want)
+	}
+	f.keep(pdfPageHeight - pdfFooterHeight - tall + 1)
+	if len(f.pages) != 2 {
+		t.Fatalf("pages = %d, want 2 when remaining space is smaller than tall header allows", len(f.pages))
 	}
 }
 
@@ -431,7 +495,150 @@ func TestCompetitionResultsPDFStartsEachMatchOnNewPage(t *testing.T) {
 			}
 		}
 	}
+	if strings.Contains(pages[2], "Ola Officer") {
+		t.Fatalf("new shooters page 3 must not repeat officials in header")
+	}
 	if _, err := CompetitionResultsPDF("Autumn Open", nil); err == nil {
 		t.Fatal("empty match slice must return an error")
+	}
+}
+
+func TestResultsPDFOfficialsBlock(t *testing.T) {
+	t.Run("singular labels on standings page not repeated on new shooters page", func(t *testing.T) {
+		d := sampleResults()
+		d.Referees = []string{"Rita Ref"}
+		d.RangeOfficers = []string{"Ola Officer"}
+		out, err := ResultsPDF(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pageCount(out); got != 2 {
+			t.Fatalf("pages = %d, want 2", got)
+		}
+		pages := pdfPageTexts(out)
+		for _, want := range []string{"Referee:", "Rita Ref", "Range officer:", "Ola Officer"} {
+			if !strings.Contains(pages[0], want) {
+				t.Fatalf("page 1 missing %q", want)
+			}
+		}
+		if strings.Contains(pages[0], "Referees:") || strings.Contains(pages[0], "Range officers:") {
+			t.Fatalf("page 1 used plural label for single official")
+		}
+		if strings.Contains(pages[1], "Rita Ref") || strings.Contains(pages[1], "Ola Officer") {
+			t.Fatalf("new shooters page 2 must not repeat officials")
+		}
+		idxCategory := strings.Index(pages[0], "Pistol 1500")
+		idxOfficials := strings.Index(pages[0], "Referee:")
+		if idxCategory < 0 || idxOfficials < idxCategory {
+			t.Fatalf("officials block must appear after last category (category=%d, officials=%d)", idxCategory, idxOfficials)
+		}
+	})
+
+	t.Run("plural labels for multiple officials", func(t *testing.T) {
+		d := sampleResults()
+		d.NewShooters = nil
+		d.Referees = []string{"Rita Ref", "Per Pace"}
+		d.RangeOfficers = []string{"Ola Officer", "Kari Control"}
+		out, err := ResultsPDF(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := pdfPageTexts(out)
+		for _, want := range []string{"Referees:", "Rita Ref, Per Pace", "Range officers:", "Ola Officer, Kari Control"} {
+			if !strings.Contains(pages[0], want) {
+				t.Fatalf("page 1 missing %q", want)
+			}
+		}
+	})
+
+	t.Run("only referees omits range officer label", func(t *testing.T) {
+		d := sampleResults()
+		d.NewShooters = nil
+		d.Referees = []string{"Rita Ref"}
+		out, err := ResultsPDF(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := pdfPageTexts(out)
+		if !strings.Contains(pages[0], "Referee:") || !strings.Contains(pages[0], "Rita Ref") {
+			t.Fatalf("page 1 missing referee")
+		}
+		if strings.Contains(pages[0], "Range officer") {
+			t.Fatalf("page 1 must omit empty range officer role")
+		}
+	})
+
+	t.Run("only range officers omits referee label", func(t *testing.T) {
+		d := sampleResults()
+		d.NewShooters = nil
+		d.RangeOfficers = []string{"Ola Officer"}
+		out, err := ResultsPDF(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := pdfPageTexts(out)
+		if !strings.Contains(pages[0], "Range officer:") || !strings.Contains(pages[0], "Ola Officer") {
+			t.Fatalf("page 1 missing range officer")
+		}
+		if strings.Contains(pages[0], "Referee") {
+			t.Fatalf("page 1 must omit empty referee role")
+		}
+	})
+
+	t.Run("omitted when both roles empty", func(t *testing.T) {
+		d := sampleResults()
+		d.NewShooters = nil
+		out, err := ResultsPDF(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := pdfPageTexts(out)
+		if strings.Contains(pages[0], "Referee") || strings.Contains(pages[0], "Range officer") {
+			t.Fatalf("page 1 must omit officials block when empty")
+		}
+	})
+}
+
+func TestResultsPDFOfficialsBlockPaginatesAndWrapsLargeLists(t *testing.T) {
+	d := sampleResults()
+	var rows []ResultsPDFRow
+	for i := 1; i <= 29; i++ {
+		r := d.Categories[0].Groups[0].Rows[0]
+		r.Rank = i
+		r.LastName = ptr(fmt.Sprintf("Shooter%d", i))
+		rows = append(rows, r)
+	}
+	d.Categories = []ResultsPDFCategory{{Category: "Revolver 1500", Groups: []ResultsPDFGroup{{Rows: rows}}}}
+	d.NewShooters = nil
+	outWithout, err := ResultsPDF(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pageCount(outWithout); got != 1 {
+		t.Fatalf("baseline without officials = %d pages, want 1", got)
+	}
+
+	var refs, ros []string
+	for i := 1; i <= 15; i++ {
+		refs = append(refs, fmt.Sprintf("Referee Person %d", i))
+		ros = append(ros, fmt.Sprintf("Range Officer %d", i))
+	}
+	d.Referees = refs
+	d.RangeOfficers = ros
+	outWith, err := ResultsPDF(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pageCount(outWith); got != 2 {
+		t.Fatalf("with large officials block = %d pages, want 2 so block moves cleanly to next page", got)
+	}
+	pages := pdfPageTexts(outWith)
+	if strings.Contains(pages[0], "Referees:") {
+		t.Fatalf("page 1 must not contain officials block when it moved to page 2")
+	}
+	for _, want := range []string{"Referees:", "Referee Person 1", "Referee Person 15", "Range officers:", "Range Officer 1", "Range Officer 15"} {
+		if !strings.Contains(pages[1], want) {
+			t.Fatalf("page 2 missing %q", want)
+		}
 	}
 }

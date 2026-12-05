@@ -3247,13 +3247,16 @@ components:
             $ref: '#/components/schemas/RulebookSegment'
     RulebookSegment:
       type: object
-      required: [number, name, stages, shots]
+      required: [number, name, short, stages, shots]
       properties:
         number:
           type: integer
         name:
           type: string
           description: Name printed on the score card, for example "Match 5 · Stage 1+2".
+        short:
+          type: string
+          description: Compact column heading from the rulebook, for example "1" or "5:1".
         stages:
           type: array
           description: Stage numbers the segment covers.

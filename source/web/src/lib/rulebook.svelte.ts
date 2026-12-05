@@ -41,3 +41,10 @@ export function segmentColumn(key: string, segmentNumber: number): string {
   if (match) return `M${match[1]}`;
   return name.replace(/^Match \d+ · /, "");
 }
+
+export function segmentShort(key: string, segmentNumber: number): string {
+  const short = rulebook.courses
+    .find((c) => c.key === key)
+    ?.segments?.find((s) => s.number === segmentNumber)?.short;
+  return short || segmentColumn(key, segmentNumber);
+}
