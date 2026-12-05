@@ -187,12 +187,12 @@ test.describe("results", () => {
     await page.goto(`/results/${match.id}`);
 
     const expected: [string, string][] = [
-      ["M1", "Match 1"],
-      ["M2", "Match 2"],
-      ["M3", "Match 3"],
-      ["M4", "Match 4"],
-      ["Stage 1+2", "Match 5 · Stage 1+2"],
-      ["Stage 3+4", "Match 5 · Stage 3+4"],
+      ["1", "Match 1"],
+      ["2", "Match 2"],
+      ["3", "Match 3"],
+      ["4", "Match 4"],
+      ["5:1", "Match 5 · Stage 1+2"],
+      ["5:2", "Match 5 · Stage 3+4"],
     ];
 
     const standings = page.getByRole("region", { name: "Standings, Revolver 1500" });

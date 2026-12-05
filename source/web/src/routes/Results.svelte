@@ -3,7 +3,7 @@
   import { brand } from "../lib/brand";
   import { club, clubLogoUrl } from "../lib/club.svelte";
   import { matchRoute, navigate, router } from "../lib/router.svelte";
-  import { loadRulebook, segmentColumn, segmentLabel } from "../lib/rulebook.svelte";
+  import { loadRulebook, segmentLabel, segmentShort } from "../lib/rulebook.svelte";
   import Button, { buttonVariants } from "../lib/ui/Button.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import LoadingState from "../lib/ui/LoadingState.svelte";
@@ -191,7 +191,7 @@
                           class="whitespace-nowrap text-right"
                           title={segmentLabel(results.match.course, n)}
                         >
-                          {segmentColumn(results.match.course, n)}
+                          {segmentShort(results.match.course, n)}
                         </th>{/each}{/if}
                     <th class="text-right">Total</th>
                     {#if columns.x}<th class="text-right">X</th>{/if}
@@ -272,7 +272,7 @@
                             class="whitespace-nowrap text-right"
                             title={segmentLabel(results.match.course, n)}
                           >
-                            {segmentColumn(results.match.course, n)}
+                            {segmentShort(results.match.course, n)}
                           </th>{/each}
                         <th class="text-right">Total</th>
                       </tr>

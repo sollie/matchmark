@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("Results", () => {
-  it("heads the segment columns with the rulebook segment names", async () => {
+  it("heads the segment columns with the rulebook short headings and full-name tooltips", async () => {
     navigate("/results/7");
     stubFetch((call) => {
       if (call.path === "/api/rulebook") {
@@ -52,8 +52,24 @@ describe("Results", () => {
                 label: "150 Course",
                 categories: [],
                 segments: [
-                  { number: 1, name: "Match 1", stages: [1, 2], shots: 24 },
-                  { number: 2, name: "Match 2", stages: [3], shots: 18 },
+                  { number: 1, name: "Match 1", short: "1", stages: [1, 2], shots: 24 },
+                  { number: 2, name: "Match 2", short: "2", stages: [3], shots: 18 },
+                  { number: 3, name: "Match 3", short: "3", stages: [4], shots: 24 },
+                  { number: 4, name: "Match 4", short: "4", stages: [5, 6], shots: 24 },
+                  {
+                    number: 5,
+                    name: "Match 5 · Stage 1+2",
+                    short: "5:1",
+                    stages: [7, 8],
+                    shots: 30,
+                  },
+                  {
+                    number: 6,
+                    name: "Match 5 · Stage 3+4",
+                    short: "5:2",
+                    stages: [9, 10],
+                    shots: 30,
+                  },
                 ],
               },
             ],
@@ -70,7 +86,7 @@ describe("Results", () => {
             course: "150",
             course_label: "150 Course",
           },
-          segments: [1, 2],
+          segments: [1, 2, 3, 4, 5, 6],
           categories: [
             {
               category: "Revolver 1500",
@@ -82,8 +98,12 @@ describe("Results", () => {
                   segments: [
                     { segment: 1, score: 110 },
                     { segment: 2, score: 120 },
+                    { segment: 3, score: 130 },
+                    { segment: 4, score: 140 },
+                    { segment: 5, score: 150 },
+                    { segment: 6, score: 160 },
                   ],
-                  total: 230,
+                  total: 810,
                 },
               ],
             },
@@ -93,11 +113,20 @@ describe("Results", () => {
       };
     });
     render(Results);
-    const m1 = await screen.findByRole("columnheader", { name: "M1" });
-    expect(m1.getAttribute("title")).toBe("Match 1");
-    const m2 = screen.getByRole("columnheader", { name: "M2" });
-    expect(m2.getAttribute("title")).toBe("Match 2");
+    const expected: [string, string][] = [
+      ["1", "Match 1"],
+      ["2", "Match 2"],
+      ["3", "Match 3"],
+      ["4", "Match 4"],
+      ["5:1", "Match 5 · Stage 1+2"],
+      ["5:2", "Match 5 · Stage 3+4"],
+    ];
+    for (const [shortName, fullName] of expected) {
+      const header = await screen.findByRole("columnheader", { name: shortName });
+      expect(header.getAttribute("title")).toBe(fullName);
+    }
     expect(screen.queryByRole("columnheader", { name: "S1" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "M1" })).toBeNull();
   });
 
   it("shows a remarks column only when a row has remarks", async () => {

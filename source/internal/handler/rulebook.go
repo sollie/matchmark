@@ -18,6 +18,7 @@ type rulebookStageBody struct {
 type rulebookSegmentBody struct {
 	Number int    `json:"number"`
 	Name   string `json:"name"`
+	Short  string `json:"short"`
 	Stages []int  `json:"stages"`
 	Shots  int    `json:"shots"`
 }

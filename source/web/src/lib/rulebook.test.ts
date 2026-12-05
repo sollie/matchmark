@@ -36,9 +36,10 @@ describe("rulebook store", () => {
   });
 
   it("labels segments with their rulebook name, or the number when unknown", async () => {
-    const segment = (number: number, name: string) => ({
+    const segment = (number: number, name: string, short?: string) => ({
       number,
       name,
+      short,
       stages: [number],
       shots: 24,
     });
@@ -52,16 +53,18 @@ describe("rulebook store", () => {
           categories: [],
           stages: [],
           segments: [
-            segment(2, "Match 2"),
-            segment(5, "Match 5 · Stage 1+2"),
-            segment(6, "Match 5 · Stage 3+4"),
+            segment(2, "Match 2", "2"),
+            segment(5, "Match 5 · Stage 1+2", "5:1"),
+            segment(6, "Match 5 · Stage 3+4", "5:2"),
+            segment(7, "Match 7"),
           ],
         },
       ],
       rings: [],
     };
     stubFetch(() => ({ body: grouped }));
-    const { loadRulebook, segmentLabel, segmentColumn } = await import("./rulebook.svelte");
+    const { loadRulebook, segmentLabel, segmentColumn, segmentShort } =
+      await import("./rulebook.svelte");
     await loadRulebook();
     expect(segmentLabel("150", 5)).toBe("Match 5 · Stage 1+2");
     expect(segmentLabel("150", 9)).toBe("Segment 9");
@@ -70,5 +73,10 @@ describe("rulebook store", () => {
     expect(segmentColumn("150", 5)).toBe("Stage 1+2");
     expect(segmentColumn("150", 6)).toBe("Stage 3+4");
     expect(segmentColumn("unknown", 4)).toBe("Segment 4");
+    expect(segmentShort("150", 2)).toBe("2");
+    expect(segmentShort("150", 5)).toBe("5:1");
+    expect(segmentShort("150", 6)).toBe("5:2");
+    expect(segmentShort("150", 7)).toBe("M7");
+    expect(segmentShort("unknown", 4)).toBe("Segment 4");
   });
 });

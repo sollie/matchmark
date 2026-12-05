@@ -1657,6 +1657,8 @@ export interface components {
             number: number;
             /** @description Name printed on the score card, for example "Match 5 · Stage 1+2". */
             name: string;
+            /** @description Compact column heading from the rulebook, for example "1" or "5:1". */
+            short: string;
             /** @description Stage numbers the segment covers. */
             stages: number[];
             shots: number;
