@@ -43,7 +43,7 @@ func newMeasurer() (*measurer, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, size := range []float64{pdfFontSize, pdfMutedSize} {
+		for _, size := range []float64{pdfFontSize, pdfMutedSize, pdfHeaderValueSize, pdfHeaderTitleSize} {
 			face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
 			if err != nil {
 				return nil, err
@@ -79,7 +79,7 @@ func (m *measurer) wrap(s string, size float64, bold bool, widthMM float64, maxL
 	if cur != "" || len(lines) == 0 {
 		lines = append(lines, cur)
 	}
-	if len(lines) > maxLines {
+	if maxLines > 0 && len(lines) > maxLines {
 		kept := lines[:maxLines]
 		kept[maxLines-1] = m.truncate(strings.Join(lines[maxLines-1:], " "), size, bold, limit)
 		return kept
