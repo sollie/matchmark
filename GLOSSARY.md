@@ -193,6 +193,10 @@ _Avoid_: Results page, leaderboard
 The Results view rendered as a landscape A4 PDF on demand and never stored, as standings per category (one table per Class group when the match is classified) with the club and WA1500 logos, short segment headings, Match Sum columns for the 150 course, Classification at match and Remarks, and no per-shooter ring counts. The public one honours visibility flags; the admin one, downloaded from the match list, shows everything.
 _Avoid_: Results report (that is the `.xlsx`)
 
+**Competition results PDF**:
+The admin-only landscape A4 PDF rendered on demand and never stored for a Competition, holding one full Results PDF section per finished Match across all courses (ordered by date then Match ID), each starting on a new page with continuous document page numbering and no cover page.
+_Avoid_: Combined PDF, PDF zip, PDF bundle
+
 **Club settings**:
 The club's name and optional logo, edited by admins at `/admin/club`. The logo appears on the Results view, the Results PDF and the Scorecard copy.
 _Avoid_: Branding, profile
