@@ -93,8 +93,10 @@ describe("Results", () => {
       };
     });
     render(Results);
-    expect(await screen.findByRole("columnheader", { name: "Match 1" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Match 2" })).toBeTruthy();
+    const m1 = await screen.findByRole("columnheader", { name: "M1" });
+    expect(m1.getAttribute("title")).toBe("Match 1");
+    const m2 = screen.getByRole("columnheader", { name: "M2" });
+    expect(m2.getAttribute("title")).toBe("Match 2");
     expect(screen.queryByRole("columnheader", { name: "S1" })).toBeNull();
   });
 

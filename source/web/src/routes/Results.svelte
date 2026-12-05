@@ -3,7 +3,7 @@
   import { brand } from "../lib/brand";
   import { club, clubLogoUrl } from "../lib/club.svelte";
   import { matchRoute, navigate, router } from "../lib/router.svelte";
-  import { loadRulebook, segmentLabel } from "../lib/rulebook.svelte";
+  import { loadRulebook, segmentColumn, segmentLabel } from "../lib/rulebook.svelte";
   import Button, { buttonVariants } from "../lib/ui/Button.svelte";
   import EmptyState from "../lib/ui/EmptyState.svelte";
   import LoadingState from "../lib/ui/LoadingState.svelte";
@@ -110,10 +110,10 @@
 <main
   id="main-content"
   tabindex="-1"
-  class="mx-auto w-full max-w-5xl px-4 py-4 print:max-w-none print:p-0 min-[1440px]:max-w-none min-[1440px]:px-10 min-[1440px]:text-lg"
+  class="mx-auto w-full max-w-7xl px-4 py-4 print:max-w-none print:p-0"
 >
   <div class="flex flex-col gap-3 print:hidden">
-    <h1 class="m-0 text-xl min-[1440px]:text-3xl">Results</h1>
+    <h1 class="m-0 text-xl">Results</h1>
     <div class="flex flex-wrap items-end gap-3">
       <div class="w-full max-w-md min-w-0 flex-1">
         <Select
@@ -144,7 +144,7 @@
       <header class="my-4 flex items-center gap-4">
         {#if club.hasLogo}
           <img
-            class="block h-16 w-auto max-w-32 object-contain min-[1440px]:h-24 min-[1440px]:max-w-48"
+            class="block h-16 w-auto max-w-32 object-contain"
             src={clubLogoUrl(club.version)}
             width={club.logoWidth || undefined}
             height={club.logoHeight || undefined}
@@ -153,31 +153,45 @@
         {/if}
         <div>
           {#if club.name}<p class="m-0 font-semibold">{club.name}</p>{/if}
-          <h2 class="m-0 text-xl min-[1440px]:text-3xl">{results.match.name}</h2>
+          <h2 class="m-0 text-xl">{results.match.name}</h2>
           <p class="m-0 text-muted print:text-black">
             {results.match.date} · {results.match.course_label}
           </p>
         </div>
       </header>
 
-      <div class="grid grid-cols-1 items-start gap-x-10 gap-y-6 min-[1440px]:grid-cols-2">
+      <div class="grid grid-cols-1 gap-6">
         {#each results.categories as category (category.category)}
           <section class="min-w-0 break-inside-avoid">
-            <h3 class="m-0 mb-2 text-lg min-[1440px]:text-2xl">{category.category}</h3>
+            <h3 class="m-0 mb-2 text-lg">{category.category}</h3>
             {#each sections(category) as section (section.heading ?? "")}
               {#if section.heading !== null}
                 <h4 class="m-0 mt-4 mb-2 text-base font-semibold text-muted">{section.heading}</h4>
               {/if}
-              <Table label={`Standings, ${category.category}`} class="print:text-[10pt]">
+              <Table
+                label={`Standings, ${category.category}`}
+                class="border-separate border-spacing-0 print:text-[10pt]"
+              >
                 <thead>
                   <tr>
-                    <th class="text-right">#</th>
-                    {#if columns.names}<th>Shooter</th><th>WAID</th>{/if}
-                    {#if columns.class}<th>Classification</th>{/if}
-                    {#if columns.clubs}<th>Club</th>{/if}
-                    {#if columns.countries}<th>Country</th>{/if}
-                    {#if columns.segments}{#each results.segments as n (n)}<th class="text-right">
-                          {segmentLabel(results.match.course, n)}
+                    <th
+                      class="sticky left-0 z-10 w-14 min-w-14 bg-surface-alt text-right print:static"
+                    >
+                      #
+                    </th>
+                    {#if columns.names}<th
+                        class="sticky left-14 z-10 whitespace-nowrap bg-surface-alt print:static"
+                      >
+                        Shooter
+                      </th><th class="whitespace-nowrap">WAID</th>{/if}
+                    {#if columns.class}<th class="whitespace-nowrap">Classification</th>{/if}
+                    {#if columns.clubs}<th class="whitespace-nowrap">Club</th>{/if}
+                    {#if columns.countries}<th class="whitespace-nowrap">Country</th>{/if}
+                    {#if columns.segments}{#each results.segments as n (n)}<th
+                          class="whitespace-nowrap text-right"
+                          title={segmentLabel(results.match.course, n)}
+                        >
+                          {segmentColumn(results.match.course, n)}
                         </th>{/each}{/if}
                     <th class="text-right">Total</th>
                     {#if columns.x}<th class="text-right">X</th>{/if}
@@ -187,17 +201,26 @@
                 <tbody>
                   {#each section.rows as row, i (i)}
                     <tr>
-                      <td class="text-right tabular-nums">{row.rank}</td>
-                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td>
+                      <td
+                        class="sticky left-0 z-10 w-14 min-w-14 bg-surface text-right tabular-nums print:static"
+                      >
+                        {row.rank}
+                      </td>
+                      {#if columns.names}<td
+                          class="sticky left-14 z-10 whitespace-nowrap bg-surface print:static"
+                        >
+                          {row.first_name}
+                          {row.last_name}
+                        </td><td class="whitespace-nowrap">
                           {row.waid ?? ""}
                         </td>{/if}
-                      {#if columns.class}<td>
+                      {#if columns.class}<td class="whitespace-nowrap">
                           {row.classification && row.classification.value > 0
                             ? row.classification.name
                             : ""}
                         </td>{/if}
-                      {#if columns.clubs}<td>{row.club}</td>{/if}
-                      {#if columns.countries}<td>{row.country}</td>{/if}
+                      {#if columns.clubs}<td class="whitespace-nowrap">{row.club}</td>{/if}
+                      {#if columns.countries}<td class="whitespace-nowrap">{row.country}</td>{/if}
                       {#if columns.segments}{#each row.segments as st (st.segment)}<td
                             class="text-right tabular-nums"
                           >
@@ -210,13 +233,20 @@
                   {/each}
                   {#each section.dnf as row, i (i)}
                     <tr class="text-muted">
-                      <td class="text-right"></td>
-                      {#if columns.names}<td>{row.first_name} {row.last_name}</td><td>
+                      <td
+                        class="sticky left-0 z-10 w-14 min-w-14 bg-surface text-right print:static"
+                      ></td>
+                      {#if columns.names}<td
+                          class="sticky left-14 z-10 whitespace-nowrap bg-surface print:static"
+                        >
+                          {row.first_name}
+                          {row.last_name}
+                        </td><td class="whitespace-nowrap">
                           {row.waid ?? ""}
                         </td>{/if}
-                      {#if columns.class}<td></td>{/if}
-                      {#if columns.clubs}<td>{row.club}</td>{/if}
-                      {#if columns.countries}<td>{row.country}</td>{/if}
+                      {#if columns.class}<td class="whitespace-nowrap"></td>{/if}
+                      {#if columns.clubs}<td class="whitespace-nowrap">{row.club}</td>{/if}
+                      {#if columns.countries}<td class="whitespace-nowrap">{row.country}</td>{/if}
                       {#if columns.segments}{#each row.segments as st (st.segment)}<td
                             class="text-right tabular-nums"
                           >
@@ -238,8 +268,11 @@
                     <thead>
                       <tr>
                         <th>{cardTitle(row)}</th>
-                        {#each results.segments as n (n)}<th class="text-right">
-                            {segmentLabel(results.match.course, n)}
+                        {#each results.segments as n (n)}<th
+                            class="whitespace-nowrap text-right"
+                            title={segmentLabel(results.match.course, n)}
+                          >
+                            {segmentColumn(results.match.course, n)}
                           </th>{/each}
                         <th class="text-right">Total</th>
                       </tr>
@@ -266,14 +299,16 @@
 
         {#if results.new_shooters.length > 0}
           <section class="min-w-0 break-inside-avoid">
-            <h3 class="m-0 mb-2 text-lg min-[1440px]:text-2xl">New shooters</h3>
-            <Table label="New shooters" class="print:text-[10pt]">
+            <h3 class="m-0 mb-2 text-lg">New shooters</h3>
+            <Table label="New shooters" class="border-separate border-spacing-0 print:text-[10pt]">
               <thead>
                 <tr>
-                  <th>Shooter</th>
-                  <th>Category</th>
-                  {#if columns.clubs}<th>Club</th>{/if}
-                  {#if columns.countries}<th>Country</th>{/if}
+                  <th class="sticky left-0 z-10 whitespace-nowrap bg-surface-alt print:static">
+                    Shooter
+                  </th>
+                  <th class="whitespace-nowrap">Category</th>
+                  {#if columns.clubs}<th class="whitespace-nowrap">Club</th>{/if}
+                  {#if columns.countries}<th class="whitespace-nowrap">Country</th>{/if}
                   <th class="text-right">Total</th>
                   {#if columns.x}<th class="text-right">X</th>{/if}
                 </tr>
@@ -281,10 +316,13 @@
               <tbody>
                 {#each results.new_shooters as s, i (i)}
                   <tr>
-                    <td>{s.first_name} {s.last_name}</td>
-                    <td>{s.category}</td>
-                    {#if columns.clubs}<td>{s.club}</td>{/if}
-                    {#if columns.countries}<td>{s.country}</td>{/if}
+                    <td class="sticky left-0 z-10 whitespace-nowrap bg-surface print:static">
+                      {s.first_name}
+                      {s.last_name}
+                    </td>
+                    <td class="whitespace-nowrap">{s.category}</td>
+                    {#if columns.clubs}<td class="whitespace-nowrap">{s.club}</td>{/if}
+                    {#if columns.countries}<td class="whitespace-nowrap">{s.country}</td>{/if}
                     <td class="text-right font-bold tabular-nums">{s.total}</td>
                     {#if columns.x}<td class="text-right tabular-nums">{s.x_count}</td>{/if}
                   </tr>

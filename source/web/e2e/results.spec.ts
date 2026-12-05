@@ -90,13 +90,19 @@ test.describe("results", () => {
     await expect(row(page, unclassed.last_name).first()).not.toContainText("Unclassified");
   });
 
-  test("a large viewport shows categories side by side without sideways scrolling", async ({
+  test("a large viewport stacks categories in one column and fits a 150-shot table without overflow", async ({
     page,
     admin,
   }) => {
     const course = await defaultCourse(admin);
     const match = await createMatch(admin, { name: uniqueName("Wide") });
-    const shooter = await createShooter(admin);
+    const shooter = await createShooter(admin, {
+      first_name: "Alexander",
+      last_name: "GUSTAVSSON",
+      club: "Oslo Pistolklubb Nord",
+      country: "NOR",
+      waid: String(Math.floor(Math.random() * 9e6) + 1e6),
+    });
     const entry = await addEntry(admin, match.id, shooter.id, 1);
     await setVisibility(admin, match.id, {});
     await setStatus(admin, match.id, "active");
@@ -106,9 +112,24 @@ test.describe("results", () => {
     await page.route("**/api/spectator/matches/*/results", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
+      const fullRow = {
+        ...body.categories[0].rows[0],
+        classification: { value: 5, name: "High Master" },
+        segments: [
+          { segment: 1, score: 240 },
+          { segment: 2, score: 180 },
+          { segment: 3, score: 238 },
+          { segment: 4, score: 239 },
+          { segment: 5, score: 295 },
+          { segment: 6, score: 294 },
+        ],
+        total: 1486,
+        x_count: 92,
+      };
+      body.segments = [1, 2, 3, 4, 5, 6];
       body.categories = [
-        { ...body.categories[0], category: "Alpha class" },
-        { ...body.categories[0], category: "Bravo class" },
+        { ...body.categories[0], category: "Alpha class", rows: [fullRow] },
+        { ...body.categories[0], category: "Bravo class", rows: [fullRow] },
       ];
       await route.fulfill({ response, json: body });
     });
@@ -117,10 +138,23 @@ test.describe("results", () => {
 
     const alpha = await page.getByRole("heading", { name: "Alpha class" }).boundingBox();
     const bravo = await page.getByRole("heading", { name: "Bravo class" }).boundingBox();
-    expect(alpha && bravo && Math.abs(alpha.y - bravo.y) < 4 && bravo.x > alpha.x + 200).toBe(true);
+    expect(alpha).not.toBeNull();
+    expect(bravo).not.toBeNull();
+    expect(Math.abs(bravo!.x - alpha!.x)).toBeLessThan(4);
+    expect(bravo!.y).toBeGreaterThan(alpha!.y + alpha!.height);
+
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+
+    const region = page.getByRole("region", { name: "Standings, Alpha class" });
+    const fits = await region.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits).toBe(true);
+
+    const clubCell = region.getByRole("cell", { name: "Oslo Pistolklubb Nord" });
+    const clubBox = await clubCell.boundingBox();
+    expect(clubBox).not.toBeNull();
+    expect(clubBox!.height).toBeLessThan(48);
   });
 
   test("a phone shows the categories stacked", async ({ page, admin }) => {
@@ -135,6 +169,114 @@ test.describe("results", () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+  });
+
+  test("segment columns use short headings with full-name tooltips in standings and score cards", async ({
+    page,
+    admin,
+  }) => {
+    const course = await defaultCourse(admin);
+    const match = await createMatch(admin, { name: uniqueName("ShortHeadings") });
+    const shooter = await createShooter(admin);
+    const entry = await addEntry(admin, match.id, shooter.id, 1);
+    await setVisibility(admin, match.id, {});
+    await setStatus(admin, match.id, "active");
+    await setCounts(admin, match.id, entry, 1, { x: course.segmentOneShots }, true);
+    await setStatus(admin, match.id, "finished");
+
+    await page.goto(`/results/${match.id}`);
+
+    const expected: [string, string][] = [
+      ["M1", "Match 1"],
+      ["M2", "Match 2"],
+      ["M3", "Match 3"],
+      ["M4", "Match 4"],
+      ["Stage 1+2", "Match 5 · Stage 1+2"],
+      ["Stage 3+4", "Match 5 · Stage 3+4"],
+    ];
+
+    const standings = page.getByRole("region", { name: "Standings, Revolver 1500" });
+    const scoreCard = page.getByRole("table", {
+      name: `Score card for ${shooter.first_name} ${shooter.last_name}`,
+    });
+
+    for (const [shortName, fullName] of expected) {
+      await expect(
+        standings.getByRole("columnheader", { name: shortName, exact: true }),
+      ).toHaveAttribute("title", fullName);
+      await expect(
+        scoreCard.getByRole("columnheader", { name: shortName, exact: true }),
+      ).toHaveAttribute("title", fullName);
+    }
+  });
+
+  test("a phone scrolls horizontally while keeping rank and shooter sticky on the left", async ({
+    page,
+    admin,
+  }) => {
+    const course = await defaultCourse(admin);
+    const match = await createMatch(admin, { name: uniqueName("MobileSticky") });
+    const shooter = await createShooter(admin, {
+      first_name: "Henrik",
+      last_name: "SOLBERG",
+      club: "Bergen Pistolklubb",
+      country: "NOR",
+      waid: String(Math.floor(Math.random() * 9e6) + 1e6),
+    });
+    const entry = await addEntry(admin, match.id, shooter.id, 1);
+    await setVisibility(admin, match.id, {});
+    await setStatus(admin, match.id, "active");
+    await setCounts(admin, match.id, entry, 1, { x: course.segmentOneShots }, true);
+    await setStatus(admin, match.id, "finished");
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/results/${match.id}`);
+
+    const region = page.getByRole("region", { name: "Standings, Revolver 1500" });
+    await expect(region).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    const overflow = await region.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth);
+
+    await region.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+
+    const regionBox = await region.boundingBox();
+    const rankHeaderBox = await region.getByRole("columnheader", { name: "#" }).boundingBox();
+    const shooterHeaderBox = await region
+      .getByRole("columnheader", { name: "Shooter" })
+      .boundingBox();
+    const rankCellBox = await row(region, shooter.last_name)
+      .getByRole("cell")
+      .first()
+      .boundingBox();
+    const shooterCellBox = await region
+      .getByRole("cell", { name: `${shooter.first_name} ${shooter.last_name}` })
+      .boundingBox();
+    const totalHeaderBox = await region.getByRole("columnheader", { name: "Total" }).boundingBox();
+
+    expect(regionBox).not.toBeNull();
+    expect(rankHeaderBox).not.toBeNull();
+    expect(shooterHeaderBox).not.toBeNull();
+    expect(rankCellBox).not.toBeNull();
+    expect(shooterCellBox).not.toBeNull();
+    expect(totalHeaderBox).not.toBeNull();
+
+    expect(Math.abs(rankHeaderBox!.x - regionBox!.x)).toBeLessThan(4);
+    expect(Math.abs(rankCellBox!.x - regionBox!.x)).toBeLessThan(4);
+    expect(shooterHeaderBox!.x).toBeGreaterThanOrEqual(rankHeaderBox!.x + rankHeaderBox!.width - 1);
+    expect(shooterCellBox!.x).toBeGreaterThanOrEqual(rankCellBox!.x + rankCellBox!.width - 1);
+    expect(shooterCellBox!.x + shooterCellBox!.width).toBeLessThan(regionBox!.x + regionBox!.width);
+    expect(totalHeaderBox!.x + totalHeaderBox!.width).toBeLessThanOrEqual(
+      regionBox!.x + regionBox!.width + 2,
+    );
   });
 
   test("an unfinished match has no results", async ({ page, admin }) => {
