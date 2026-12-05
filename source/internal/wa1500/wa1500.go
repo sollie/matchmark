@@ -26,7 +26,10 @@ const (
 	defaultMaxBytes = 2 << 20
 )
 
-var ErrUpstream = errors.New("wa1500 upstream failure")
+var (
+	ErrUpstream         = errors.New("wa1500 upstream failure")
+	ErrResponseTooLarge = errors.New("wa1500 response too large")
+)
 
 type Shooter struct {
 	WAID      string `json:"waid"`
@@ -86,7 +89,7 @@ func (c *Client) Search(ctx context.Context, query string) ([]Shooter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	if int64(len(body)) > c.maxBytes {
-		return nil, fmt.Errorf("%w: response too large", ErrUpstream)
+		return nil, fmt.Errorf("%w: %w", ErrUpstream, ErrResponseTooLarge)
 	}
 	reader, err := charset.NewReader(bytes.NewReader(body), resp.Header.Get("Content-Type"))
 	if err != nil {
