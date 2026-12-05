@@ -56,7 +56,7 @@ test.describe("reports and backup", () => {
     await page.goto("/admin");
 
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Results PDF for " + match.name }).click();
+    await page.getByRole("link", { name: "Results PDF for " + match.name, exact: true }).click();
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/-results\.pdf$/);
@@ -71,6 +71,7 @@ test.describe("reports and backup", () => {
     const { match } = await seedReportMatch(admin);
     await page.goto("/admin");
     const group = page.getByRole("region", { name: `Competition ${match.name}` });
+    await expect(group.getByRole("link", { name: /Results PDFs zip/ })).toHaveCount(0);
 
     for (const [name, entry] of [
       ["Results reports (.xlsx) zip", `${match.name}`],
@@ -82,9 +83,51 @@ test.describe("reports and backup", () => {
       expect(download.suggestedFilename()).toMatch(/\.zip$/);
       const bytes = await readFile(await download.path());
       expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK");
-      if (entry) expect(bytes.toString("latin1")).toContain(".xlsx");
-      else expect(bytes.toString("latin1")).toMatch(/\.pdf/);
+      const content = bytes.toString("latin1");
+      if (entry) expect(content).toContain(".xlsx");
+      else expect(content).toMatch(/-results\.pdf/);
     }
+  });
+
+  test("the competition results PDF downloads and warns about unfinished matches", async ({
+    adminPage: page,
+    admin,
+  }) => {
+    const draft = await createMatch(admin);
+    await page.goto("/admin");
+    const group = page.getByRole("region", { name: `Competition ${draft.name}` });
+    await expect(group).toBeVisible();
+    await expect(group.getByRole("link", { name: /Competition results PDF/ })).toHaveCount(0);
+    await expect(group.getByRole("link", { name: /Results PDFs zip/ })).toHaveCount(0);
+
+    const { matches } = (await (await admin.get("/api/matches")).json()) as {
+      matches: { id: number; competition_id: number }[];
+    };
+    const competitionId = matches.find((m) => m.id === draft.id)!.competition_id;
+    const finishedRes = await admin.post("/api/matches", {
+      data: {
+        name: `${draft.name} short`,
+        date: draft.date,
+        course: "40",
+        competition_id: competitionId,
+      },
+    });
+    expect(finishedRes.ok()).toBe(true);
+    const { id: finishedId } = (await finishedRes.json()) as { id: number };
+    await setStatus(admin, finishedId, "active");
+    await setStatus(admin, finishedId, "finished");
+
+    await page.goto("/admin");
+    await expect(group.getByRole("note")).toContainText(
+      `Results PDF leaves out unfinished matches: ${draft.name}`,
+    );
+
+    const downloadPromise = page.waitForEvent("download");
+    await group.getByRole("link", { name: `Competition results PDF for ${draft.name}` }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/-results\.pdf$/);
+    const bytes = await readFile(await download.path());
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
   });
 
   test("the combined 1500 workbook button warns about unfinished 1500 matches", async ({
@@ -148,6 +191,7 @@ test.describe("reports and backup", () => {
       `/api/matches/${match.id}/results.xlsx`,
       `/api/matches/${match.id}/results.csv`,
       `/api/competitions/1/results.zip?format=csv`,
+      `/api/competitions/1/results.pdf`,
       `/api/admin/matches/${match.id}/results`,
       "/api/admin/backup",
     ]) {
