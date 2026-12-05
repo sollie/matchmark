@@ -16,6 +16,20 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+func zipEntryNames(t *testing.T, data []byte) string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(zr.File))
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, "|")
+}
+
 func TestCompetitionDownloadNamesAndSkips(t *testing.T) {
 	conn, err := db.Open(":memory:")
 	if err != nil {
@@ -54,16 +68,7 @@ func TestCompetitionDownloadNamesAndSkips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(file.Data), int64(len(file.Data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, f := range zr.File {
-		names = append(names, f.Name)
-	}
-	sort.Strings(names)
-	if got := strings.Join(names, "|"); got != "SKIPPED.txt|Same-2026-10-19-150.csv" {
+	if got := zipEntryNames(t, file.Data); got != "SKIPPED.txt|Same-2026-10-19-150.csv" {
 		t.Fatalf("files %s", got)
 	}
 
@@ -71,17 +76,8 @@ func TestCompetitionDownloadNamesAndSkips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allReader, err := zip.NewReader(bytes.NewReader(allFile.Data), int64(len(allFile.Data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var allNames []string
-	for _, f := range allReader.File {
-		allNames = append(allNames, f.Name)
-	}
-	sort.Strings(allNames)
 	wantAll := "Nationals-2026-10-19-results.pdf|SKIPPED.txt|Same-2026-10-19-150/Same-2026-10-19-150.csv|Same-2026-10-19-150/Same-2026-10-19-150.xlsx"
-	if got := strings.Join(allNames, "|"); got != wantAll {
+	if got := zipEntryNames(t, allFile.Data); got != wantAll {
 		t.Fatalf("all files %s, want %s", got, wantAll)
 	}
 
@@ -96,15 +92,7 @@ func TestCompetitionDownloadNamesAndSkips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	openReader, err := zip.NewReader(bytes.NewReader(openAll.Data), int64(len(openAll.Data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var openNames []string
-	for _, f := range openReader.File {
-		openNames = append(openNames, f.Name)
-	}
-	if got := strings.Join(openNames, "|"); got != "SKIPPED.txt" {
+	if got := zipEntryNames(t, openAll.Data); got != "SKIPPED.txt" {
 		t.Fatalf("open-only all files %s, want SKIPPED.txt", got)
 	}
 }
