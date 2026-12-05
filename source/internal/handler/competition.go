@@ -121,6 +121,10 @@ func (h *Handler) competitionWorkbook1500(w http.ResponseWriter, r *http.Request
 	h.competitionFile(w, r, "xlsx", xlsxContentType, h.svc.CompetitionWorkbook1500)
 }
 
+func (h *Handler) competitionResultsPDF(w http.ResponseWriter, r *http.Request) {
+	h.competitionFile(w, r, "pdf", "application/pdf", h.svc.CompetitionResultsPDF)
+}
+
 func (h *Handler) competitionFile(w http.ResponseWriter, r *http.Request, ext, contentType string, build func(ctx context.Context, id int64) (service.Download, error)) {
 	id, err := pathInt(r, "competitionID")
 	if err != nil {

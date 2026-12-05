@@ -16,7 +16,6 @@ import (
 const (
 	FormatXLSX = "xlsx"
 	FormatCSV  = "csv"
-	FormatPDF  = "pdf"
 	FormatAll  = "all"
 
 	skippedFile = "SKIPPED.txt"
@@ -28,13 +27,12 @@ func (s *Service) renderers(format string) ([]string, map[string]matchRenderer, 
 	all := map[string]matchRenderer{
 		FormatXLSX: s.renderWorkbook,
 		FormatCSV:  s.renderCSV,
-		FormatPDF:  s.adminResultsPDF,
 	}
 	switch format {
-	case FormatXLSX, FormatCSV, FormatPDF:
+	case FormatXLSX, FormatCSV:
 		return []string{format}, all, nil
 	case FormatAll:
-		return []string{FormatXLSX, FormatCSV, FormatPDF}, all, nil
+		return []string{FormatXLSX, FormatCSV}, all, nil
 	}
 	return nil, nil, ErrInvalid
 }
@@ -57,11 +55,13 @@ func (s *Service) CompetitionDownload(ctx context.Context, competitionID int64, 
 	zw := zip.NewWriter(&buf)
 	used := map[string]bool{}
 	var skipped []string
+	hasFinished := false
 	for _, m := range matches {
 		if MatchStatus(m.Status) != StatusFinished {
 			skipped = append(skipped, fmt.Sprintf("%s (%s, course %s): %s", m.Name, m.Date, m.Course, m.Status))
 			continue
 		}
+		hasFinished = true
 		base := uniqueName(used, downloadBaseName(m.Name, m.Date)+"-"+m.Course, m.ID)
 		for _, ext := range exts {
 			file, err := render[ext](ctx, m.ID)
@@ -75,6 +75,15 @@ func (s *Service) CompetitionDownload(ctx context.Context, competitionID int64, 
 			if err := addZipFile(zw, path, file.Data); err != nil {
 				return Download{}, err
 			}
+		}
+	}
+	if format == FormatAll && hasFinished {
+		pdf, err := s.competitionResultsPDF(ctx, comp, matches)
+		if err != nil {
+			return Download{}, err
+		}
+		if err := addZipFile(zw, pdf.BaseName+".pdf", pdf.Data); err != nil {
+			return Download{}, err
 		}
 	}
 	if len(skipped) > 0 {

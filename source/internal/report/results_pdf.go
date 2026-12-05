@@ -2,6 +2,7 @@ package report
 
 import (
 	_ "embed"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -133,6 +134,13 @@ type pdfColumn struct {
 }
 
 func ResultsPDF(d ResultsPDFData) ([]byte, error) {
+	return CompetitionResultsPDF(d.Name, []ResultsPDFData{d})
+}
+
+func CompetitionResultsPDF(title string, matches []ResultsPDFData) ([]byte, error) {
+	if len(matches) == 0 {
+		return nil, errors.New("no matches to render")
+	}
 	fonts, err := fontrepository.New().
 		AddUTF8FontFromBytes(pdfFamily, fontstyle.Normal, goregular.TTF).
 		AddUTF8FontFromBytes(pdfFamily, fontstyle.Bold, gobold.TTF).
@@ -144,6 +152,42 @@ func ResultsPDF(d ResultsPDFData) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	grid := pdfGrid
+	generated := matches[0].Generated
+	cfg := config.NewBuilder().
+		WithPageSize(pagesize.A4).
+		WithOrientation(orientation.Horizontal).
+		WithLeftMargin(12).WithRightMargin(12).WithTopMargin(12).WithBottomMargin(12).
+		WithMaxGridSize(grid).
+		WithCustomFonts(fonts).
+		WithPageNumber(props.PageNumber{
+			Pattern: "Page {current} of {total}", Place: props.RightBottom,
+			Family: pdfFamily, Size: 8, Color: pdfMuted,
+		}).
+		WithDefaultFont(&props.Font{Family: pdfFamily, Size: pdfFontSize}).
+		WithCreationDate(generated).
+		WithTitle(title, true).
+		WithSequentialMode().
+		Build()
+	m := maroto.New(cfg)
+	if err := m.RegisterFooter(footerRow(generated, grid)); err != nil {
+		return nil, err
+	}
+
+	var pages []core.Page
+	for _, d := range matches {
+		pages = append(pages, matchPages(ms, d, grid)...)
+	}
+	m.AddPages(pages...)
+
+	doc, err := m.Generate()
+	if err != nil {
+		return nil, err
+	}
+	return doc.GetBytes(), nil
+}
+
+func matchPages(ms *measurer, d ResultsPDFData, grid int) []core.Page {
 	columns, cells := resultsColumns(d)
 	var rowCells [][]string
 	for _, r := range d.allRows() {
@@ -156,31 +200,8 @@ func ResultsPDF(d ResultsPDFData) ([]byte, error) {
 		newRowCells = append(newRowCells, newCells(n))
 	}
 	ms.sizeColumns(newColumns, newRowCells)
-	grid := pdfGrid
-	cfg := config.NewBuilder().
-		WithPageSize(pagesize.A4).
-		WithOrientation(orientation.Horizontal).
-		WithLeftMargin(12).WithRightMargin(12).WithTopMargin(12).WithBottomMargin(12).
-		WithMaxGridSize(grid).
-		WithCustomFonts(fonts).
-		WithPageNumber(props.PageNumber{
-			Pattern: "Page {current} of {total}", Place: props.RightBottom,
-			Family: pdfFamily, Size: 8, Color: pdfMuted,
-		}).
-		WithDefaultFont(&props.Font{Family: pdfFamily, Size: pdfFontSize}).
-		WithCreationDate(d.Generated).
-		WithTitle(d.Name, true).
-		WithSequentialMode().
-		Build()
-	m := maroto.New(cfg)
-	if err := m.RegisterHeader(headerRows(d, grid)...); err != nil {
-		return nil, err
-	}
-	if err := m.RegisterFooter(footerRow(d, grid)); err != nil {
-		return nil, err
-	}
 
-	flow := &pdfFlow{add: m.AddRows, used: pdfLogoHeight + pdfHeadGap}
+	flow := &pdfFlow{header: func() []core.Row { return headerRows(d, grid) }}
 	header, headerHeight := tableHeader(ms, columns, grid)
 	for _, c := range d.Categories {
 		flow.keep(pdfSectionHeight + pdfGroupHeight + headerHeight + pdfKeepRows*pdfRowHeight)
@@ -199,24 +220,20 @@ func ResultsPDF(d ResultsPDFData) ([]byte, error) {
 		}
 	}
 	if len(d.Categories) == 0 {
-		m.AddPages(page.New().Add(textRow("No results.", grid, props.Text{Size: pdfFontSize, Color: pdfMuted})))
+		flow.newPage()
+		flow.push(pdfRowHeight, textRow("No results.", grid, props.Text{Size: pdfFontSize, Color: pdfMuted}))
 	}
 	if len(d.NewShooters) > 0 {
-		p := page.New()
-		newHeader, _ := tableHeader(ms, newColumns, pdfGrid)
-		p.Add(sectionRow("New shooters", grid), newHeader)
-		for _, cells := range newRowCells {
-			tr, _ := tableRow(ms, newColumns, cells, grid, false)
-			p.Add(tr)
+		flow.newPage()
+		newHeader, newHeaderHeight := tableHeader(ms, newColumns, grid)
+		flow.push(pdfSectionHeight, sectionRow("New shooters", grid))
+		flow.push(newHeaderHeight, newHeader)
+		for _, nc := range newRowCells {
+			tr, height := tableRow(ms, newColumns, nc, grid, false)
+			flow.push(height, tr)
 		}
-		m.AddPages(p)
 	}
-
-	doc, err := m.Generate()
-	if err != nil {
-		return nil, err
-	}
-	return doc.GetBytes(), nil
+	return flow.pages
 }
 
 func resultsColumns(d ResultsPDFData) ([]pdfColumn, func(ResultsPDFRow) []string) {
@@ -467,7 +484,7 @@ func (c ResultsPDFCategory) rows() []ResultsPDFRow {
 
 const RepoURL = "https://github.com/sollie/matchmark"
 
-func footerRow(d ResultsPDFData, grid int) core.Row {
+func footerRow(generated time.Time, grid int) core.Row {
 	iconCols := max(grid/16, 1)
 	textCols := max(grid/2, 1)
 	rest := max(grid-iconCols-textCols, 1)
@@ -480,7 +497,7 @@ func footerRow(d ResultsPDFData, grid int) core.Row {
 	return row.New(8).Add(
 		image.NewFromBytesCol(iconCols, matchMarkIcon, extension.Png, props.Rect{Center: true, Percent: 80}),
 		col.New(textCols).Add(text.New("Scored with MatchMark · "+RepoURL, link)),
-		col.New(rest).Add(text.New("Generated "+d.Generated.UTC().Format("2006-01-02 15:04")+" UTC", right)),
+		col.New(rest).Add(text.New("Generated "+generated.UTC().Format("2006-01-02 15:04")+" UTC", right)),
 	)
 }
 
@@ -569,25 +586,36 @@ func categoryTitle(c ResultsPDFCategory) string {
 }
 
 type pdfFlow struct {
-	add  func(...core.Row)
-	used float64
+	header func() []core.Row
+	pages  []core.Page
+	curr   core.Page
+	used   float64
+}
+
+func (f *pdfFlow) newPage() {
+	p := page.New()
+	if f.header != nil {
+		p.Add(f.header()...)
+	}
+	f.curr = p
+	f.pages = append(f.pages, p)
+	f.used = pdfLogoHeight + pdfHeadGap
 }
 
 func (f *pdfFlow) push(height float64, r core.Row) {
-	if f.used+height > pdfPageHeight-pdfFooterHeight {
-		f.used = pdfLogoHeight + pdfHeadGap
+	if f.curr == nil || f.used+height > pdfPageHeight-pdfFooterHeight {
+		f.newPage()
 	}
+	f.curr.Add(r)
 	f.used += height
-	f.add(r)
 }
 
 func (f *pdfFlow) keep(height float64) {
-	limit := pdfPageHeight - pdfFooterHeight
-	if f.used+height <= limit {
+	if f.curr == nil {
+		f.newPage()
 		return
 	}
-	if gap := limit - f.used - 0.05; gap > 0 {
-		f.add(row.New(gap))
+	if f.used > pdfLogoHeight+pdfHeadGap && f.used+height > pdfPageHeight-pdfFooterHeight {
+		f.newPage()
 	}
-	f.used = limit
 }

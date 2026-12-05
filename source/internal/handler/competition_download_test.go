@@ -61,10 +61,10 @@ func TestCompetitionDownloadBundles(t *testing.T) {
 	for format, want := range map[string][]string{
 		"xlsx": {"Day-one-2026-05-01-150.xlsx", "Day-two-2026-05-01-40.xlsx"},
 		"csv":  {"Day-one-2026-05-01-150.csv", "Day-two-2026-05-01-40.csv"},
-		"pdf":  {"Day-one-2026-05-01-150.pdf", "Day-two-2026-05-01-40.pdf"},
 		"all": {
-			"Day-one-2026-05-01-150/Day-one-2026-05-01-150.csv", "Day-one-2026-05-01-150/Day-one-2026-05-01-150.pdf", "Day-one-2026-05-01-150/Day-one-2026-05-01-150.xlsx",
-			"Day-two-2026-05-01-40/Day-two-2026-05-01-40.csv", "Day-two-2026-05-01-40/Day-two-2026-05-01-40.pdf", "Day-two-2026-05-01-40/Day-two-2026-05-01-40.xlsx",
+			"Day-one-2026-05-01-150/Day-one-2026-05-01-150.csv", "Day-one-2026-05-01-150/Day-one-2026-05-01-150.xlsx",
+			"Day-two-2026-05-01-40/Day-two-2026-05-01-40.csv", "Day-two-2026-05-01-40/Day-two-2026-05-01-40.xlsx",
+			"Nationals-2026-05-01-results.pdf",
 		},
 	} {
 		t.Run(format, func(t *testing.T) {
@@ -84,6 +84,18 @@ func TestCompetitionDownloadBundles(t *testing.T) {
 			if got := sortedKeys(files); strings.Join(got, "|") != strings.Join(want, "|") {
 				t.Fatalf("files %v, want %v", got, want)
 			}
+			if format == "all" {
+				rc, err := files["Nationals-2026-05-01-results.pdf"].Open()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var pdfBuf bytes.Buffer
+				_, _ = pdfBuf.ReadFrom(rc)
+				_ = rc.Close()
+				if !bytes.HasPrefix(pdfBuf.Bytes(), []byte("%PDF-")) {
+					t.Fatalf("root pdf header %q", pdfBuf.Bytes()[:min(8, pdfBuf.Len())])
+				}
+			}
 			rc, err := files["SKIPPED.txt"].Open()
 			if err != nil {
 				t.Fatal(err)
@@ -97,7 +109,7 @@ func TestCompetitionDownloadBundles(t *testing.T) {
 		})
 	}
 
-	if lines := auditEntries(t, env, "?action=report.download"); len(lines) != 4 {
+	if lines := auditEntries(t, env, "?action=report.download"); len(lines) != 3 {
 		t.Fatalf("audit entries %v", lines)
 	}
 }
@@ -105,12 +117,14 @@ func TestCompetitionDownloadBundles(t *testing.T) {
 func TestCompetitionDownloadWithoutSkippedMatches(t *testing.T) {
 	env := apitest.NewAdmin(t)
 	comp := env.ID("POST", "/api/competitions", map[string]any{"name": "Empty", "start_date": "2026-05-01", "end_date": "2026-05-01"})
-	status, _, body := env.Raw("GET", fmt.Sprintf("/api/competitions/%d/results.zip?format=csv", comp))
-	if status != http.StatusOK {
-		t.Fatalf("status %d", status)
-	}
-	if files := zipNames(t, body); len(files) != 0 {
-		t.Fatalf("files %v", sortedKeys(files))
+	for _, format := range []string{"csv", "all"} {
+		status, _, body := env.Raw("GET", fmt.Sprintf("/api/competitions/%d/results.zip?format=%s", comp, format))
+		if status != http.StatusOK {
+			t.Fatalf("%s status %d", format, status)
+		}
+		if files := zipNames(t, body); len(files) != 0 {
+			t.Fatalf("%s files %v", format, sortedKeys(files))
+		}
 	}
 }
 
@@ -120,11 +134,44 @@ func TestCompetitionDownloadRejectsBadRequests(t *testing.T) {
 	for path, want := range map[string]int{
 		fmt.Sprintf("/api/competitions/%d/results.zip", comp):               http.StatusUnprocessableEntity,
 		fmt.Sprintf("/api/competitions/%d/results.zip?format=docx", comp):   http.StatusUnprocessableEntity,
+		fmt.Sprintf("/api/competitions/%d/results.zip?format=pdf", comp):    http.StatusUnprocessableEntity,
 		"/api/competitions/99999/results.zip?format=csv":                    http.StatusNotFound,
 		fmt.Sprintf("/api/competitions/%d/results.zip?format=all", comp+99): http.StatusNotFound,
 	} {
 		if status, _, _ := env.Raw("GET", path); status != want {
 			t.Errorf("%s: status %d, want %d", path, status, want)
 		}
+	}
+}
+
+func TestCompetitionResultsPDF(t *testing.T) {
+	env := apitest.NewAdmin(t)
+	empty := env.ID("POST", "/api/competitions", map[string]any{"name": "Empty", "start_date": "2026-05-01", "end_date": "2026-05-01"})
+	if status, _, _ := anonymousGet(t, env, fmt.Sprintf("/api/competitions/%d/results.pdf", empty)); status != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status %d, want 401", status)
+	}
+	if status, _, _ := env.Raw("GET", "/api/competitions/99999/results.pdf"); status != http.StatusNotFound {
+		t.Fatalf("unknown competition status %d, want 404", status)
+	}
+	if status, _, _ := env.Raw("GET", fmt.Sprintf("/api/competitions/%d/results.pdf", empty)); status != http.StatusUnprocessableEntity {
+		t.Fatalf("empty competition status %d, want 422", status)
+	}
+
+	comp := seedDownloadCompetition(t, env)
+	status, header, body := env.Raw("GET", fmt.Sprintf("/api/competitions/%d/results.pdf", comp))
+	if status != http.StatusOK {
+		t.Fatalf("status %d, body %s", status, body)
+	}
+	if ct := header.Get("Content-Type"); ct != "application/pdf" {
+		t.Fatalf("content type %q", ct)
+	}
+	if cd := header.Get("Content-Disposition"); cd != `attachment; filename="Nationals-2026-05-01-results.pdf"` {
+		t.Fatalf("disposition %q", cd)
+	}
+	if !bytes.HasPrefix(body, []byte("%PDF-")) {
+		t.Fatalf("body header %q", body[:min(8, len(body))])
+	}
+	if lines := auditEntries(t, env, "?action=report.download"); len(lines) != 1 {
+		t.Fatalf("audit entries %v", lines)
 	}
 }

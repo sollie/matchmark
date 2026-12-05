@@ -166,20 +166,15 @@ func TestResultsColumnsShowDNFRowsAsDNF(t *testing.T) {
 }
 
 func TestPDFFlowKeepsBlockOnOnePage(t *testing.T) {
-	var added []float64
-	f := &pdfFlow{add: func(rows ...core.Row) {
-		for range rows {
-			added = append(added, 0)
-		}
-	}, used: pdfLogoHeight + pdfHeadGap}
+	f := &pdfFlow{header: func() []core.Row { return []core.Row{row.New(pdfLogoHeight), row.New(pdfHeadGap)} }}
 	f.keep(50)
-	if len(added) != 0 {
-		t.Fatal("block that fits must not be pushed down")
+	if len(f.pages) != 1 {
+		t.Fatalf("pages = %d, want 1", len(f.pages))
 	}
 	f.used = pdfPageHeight - pdfFooterHeight - 10
 	f.keep(50)
-	if len(added) != 1 {
-		t.Fatalf("filler rows = %d, want 1 to force a new page", len(added))
+	if len(f.pages) != 2 {
+		t.Fatalf("pages = %d, want 2 to start a new page", len(f.pages))
 	}
 	f.push(pdfSectionHeight, row.New(pdfSectionHeight))
 	if want := pdfLogoHeight + pdfHeadGap + pdfSectionHeight; f.used != want {
@@ -300,5 +295,46 @@ func TestResultsPDFWithClassGroupsRestartsRanks(t *testing.T) {
 	}
 	if got := pageCount(out); got != 1 {
 		t.Fatalf("pages = %d", got)
+	}
+}
+
+func TestCompetitionResultsPDFStartsEachMatchOnNewPage(t *testing.T) {
+	first := course150()
+	first.Competition = "Autumn Open"
+	first.Name = "Day One 1500"
+	first.Date = "2026-10-24"
+	first.Referees = []string{"Rita Ref"}
+	first.NewShooters = nil
+
+	second := sampleResults()
+	second.Competition = "Autumn Open"
+	second.Name = "Day Two 40"
+	second.Date = "2026-10-25"
+	second.CourseLabel = "WA1500 40"
+	second.RangeOfficers = []string{"Ola Officer"}
+
+	empty := sampleResults()
+	empty.Competition = "Autumn Open"
+	empty.Name = "Day Three Empty"
+	empty.Date = "2026-10-26"
+	empty.Categories = nil
+	empty.NewShooters = nil
+
+	out, err := CompetitionResultsPDF("Autumn Open", []ResultsPDFData{first, second, empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(out, []byte("%PDF-")) {
+		t.Fatalf("not a PDF: %q", out[:8])
+	}
+	if got := pageCount(out); got != 4 {
+		t.Fatalf("pages = %d, want 4 (1500 + 40 + 40 new shooters + empty)", got)
+	}
+	m := pdfMediaBox.FindSubmatch(out)
+	if m == nil || !strings.HasPrefix(string(m[1]), "841") || !strings.HasPrefix(string(m[2]), "595") {
+		t.Fatalf("media box %q, want landscape A4", m)
+	}
+	if _, err := CompetitionResultsPDF("Autumn Open", nil); err == nil {
+		t.Fatal("empty match slice must return an error")
 	}
 }
