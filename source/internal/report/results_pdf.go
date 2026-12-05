@@ -423,6 +423,34 @@ type headerField struct {
 	value string
 }
 
+func layoutLabeledFields(ms *measurer, fields []headerField, blockWidth, startTop float64) ([]core.Component, float64) {
+	valueWidth := blockWidth - pdfHeaderValueLeft - pdfHeaderPadRight
+	var texts []core.Component
+	top := startTop
+	for i, f := range fields {
+		if i > 0 {
+			top += pdfHeaderFieldGap
+		}
+		texts = append(texts, text.New(f.label+":", props.Text{
+			Size:  pdfFontSize,
+			Top:   top,
+			Left:  pdfHeaderPadLeft,
+			Color: pdfMuted,
+		}))
+		lines := ms.wrap(f.value, pdfHeaderValueSize, false, valueWidth, 0)
+		for n, line := range lines {
+			texts = append(texts, text.New(line, props.Text{
+				Size:  pdfHeaderValueSize,
+				Top:   top + float64(n)*pdfHeaderLineHeight,
+				Left:  pdfHeaderValueLeft,
+				Right: pdfHeaderPadRight,
+			}))
+		}
+		top += float64(len(lines)) * pdfHeaderLineHeight
+	}
+	return texts, top
+}
+
 func headerRows(ms *measurer, d ResultsPDFData, grid int) ([]core.Row, float64) {
 	logoCols := max(grid/8, 1)
 	logo, logoExt := matchMarkIcon, extension.Png
@@ -457,26 +485,9 @@ func headerRows(ms *measurer, d ResultsPDFData, grid int) ([]core.Row, float64) 
 			}
 			top += float64(len(titleLines))*pdfHeaderTitleLineHeight + pdfHeaderTitleGap
 		}
-		valueWidth := blockWidth - pdfHeaderValueLeft - pdfHeaderPadRight
-		for _, f := range block {
-			texts = append(texts, text.New(f.label+":", props.Text{
-				Size:  pdfFontSize,
-				Top:   top,
-				Left:  pdfHeaderPadLeft,
-				Color: pdfMuted,
-			}))
-			lines := ms.wrap(f.value, pdfHeaderValueSize, false, valueWidth, 0)
-			for n, line := range lines {
-				texts = append(texts, text.New(line, props.Text{
-					Size:  pdfHeaderValueSize,
-					Top:   top + float64(n)*pdfHeaderLineHeight,
-					Left:  pdfHeaderValueLeft,
-					Right: pdfHeaderPadRight,
-				}))
-			}
-			top += float64(len(lines))*pdfHeaderLineHeight + pdfHeaderFieldGap
-		}
-		bandHeight = max(bandHeight, top+pdfHeaderPadBottom)
+		fieldTexts, bottom := layoutLabeledFields(ms, block, blockWidth, top)
+		texts = append(texts, fieldTexts...)
+		bandHeight = max(bandHeight, bottom+pdfHeaderPadBottom)
 		cols = append(cols, col.New(widths[i]).Add(texts...))
 	}
 	cols = append(cols, image.NewFromBytesCol(logoCols, wa1500Logo, extension.Png, props.Rect{Center: true, Percent: 100}))
@@ -509,32 +520,8 @@ func officialsRow(ms *measurer, d ResultsPDFData, grid int) (core.Row, float64, 
 	if len(fields) == 0 {
 		return nil, 0, false
 	}
-	blockWidth := float64(grid) * pdfUnit
-	valueWidth := blockWidth - pdfHeaderValueLeft - pdfHeaderPadRight
-	var texts []core.Component
-	top := pdfOfficialsPadY
-	for i, f := range fields {
-		if i > 0 {
-			top += pdfHeaderFieldGap
-		}
-		texts = append(texts, text.New(f.label+":", props.Text{
-			Size:  pdfFontSize,
-			Top:   top,
-			Left:  pdfHeaderPadLeft,
-			Color: pdfMuted,
-		}))
-		lines := ms.wrap(f.value, pdfHeaderValueSize, false, valueWidth, 0)
-		for n, line := range lines {
-			texts = append(texts, text.New(line, props.Text{
-				Size:  pdfHeaderValueSize,
-				Top:   top + float64(n)*pdfHeaderLineHeight,
-				Left:  pdfHeaderValueLeft,
-				Right: pdfHeaderPadRight,
-			}))
-		}
-		top += float64(len(lines)) * pdfHeaderLineHeight
-	}
-	height := top + pdfOfficialsPadY
+	texts, bottom := layoutLabeledFields(ms, fields, float64(grid)*pdfUnit, pdfOfficialsPadY)
+	height := bottom + pdfOfficialsPadY
 	r := row.New(height).WithStyle(&props.Cell{BackgroundColor: pdfHeaderFill}).Add(col.New(grid).Add(texts...))
 	return r, height, true
 }
