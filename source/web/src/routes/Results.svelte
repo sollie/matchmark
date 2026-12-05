@@ -16,6 +16,9 @@
   type Results = components["schemas"]["Results"];
   type Row = components["schemas"]["ResultsRow"];
 
+  const stickyRankClass = "sticky left-0 z-10 w-14 min-w-14 text-right print:static";
+  const stickyShooterClass = "sticky left-14 z-10 whitespace-nowrap print:static";
+
   const rings = [
     ["X", "x"],
     ["10", "10"],
@@ -174,14 +177,8 @@
               >
                 <thead>
                   <tr>
-                    <th
-                      class="sticky left-0 z-10 w-14 min-w-14 bg-surface-alt text-right print:static"
-                    >
-                      #
-                    </th>
-                    {#if columns.names}<th
-                        class="sticky left-14 z-10 whitespace-nowrap bg-surface-alt print:static"
-                      >
+                    <th class={`${stickyRankClass} bg-surface-alt`}>#</th>
+                    {#if columns.names}<th class={`${stickyShooterClass} bg-surface-alt`}>
                         Shooter
                       </th><th class="whitespace-nowrap">WAID</th>{/if}
                     {#if columns.class}<th class="whitespace-nowrap">Classification</th>{/if}
@@ -201,14 +198,10 @@
                 <tbody>
                   {#each section.rows as row, i (i)}
                     <tr>
-                      <td
-                        class="sticky left-0 z-10 w-14 min-w-14 bg-surface text-right tabular-nums print:static"
-                      >
+                      <td class={`${stickyRankClass} bg-surface tabular-nums`}>
                         {row.rank}
                       </td>
-                      {#if columns.names}<td
-                          class="sticky left-14 z-10 whitespace-nowrap bg-surface print:static"
-                        >
+                      {#if columns.names}<td class={`${stickyShooterClass} bg-surface`}>
                           {row.first_name}
                           {row.last_name}
                         </td><td class="whitespace-nowrap">
@@ -233,12 +226,8 @@
                   {/each}
                   {#each section.dnf as row, i (i)}
                     <tr class="text-muted">
-                      <td
-                        class="sticky left-0 z-10 w-14 min-w-14 bg-surface text-right print:static"
-                      ></td>
-                      {#if columns.names}<td
-                          class="sticky left-14 z-10 whitespace-nowrap bg-surface print:static"
-                        >
+                      <td class={`${stickyRankClass} bg-surface`}></td>
+                      {#if columns.names}<td class={`${stickyShooterClass} bg-surface`}>
                           {row.first_name}
                           {row.last_name}
                         </td><td class="whitespace-nowrap">
