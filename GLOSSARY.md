@@ -17,7 +17,7 @@ A shooting range the club uses, identified by its name and an archived flag. Clu
 _Avoid_: Venue, location, date range (use date span for dates)
 
 **Referee**:
-An official who judges a Match (rulebook term). A Competition and a Match can each have any number of Referees, each a WAID with the name snapshotted from the WA1500 register when it was set. A Match with no Referees of its own uses its Competition's, resolved live; an admin can edit them in any status. A new Competition has its signed-in creator as Referee when that user has a WAID. Shown in the results PDF header only when there are any.
+An official who judges a Match (rulebook term). A Competition and a Match can each have any number of Referees, each a WAID with the name snapshotted from the WA1500 register when it was set. A Match with no Referees of its own uses its Competition's, resolved live; an admin can edit them in any status. A new Competition has its signed-in creator as Referee when that user has a WAID. Shown in the Results PDF Officials block after a Match's standings only when there are any.
 _Avoid_: Judge, Dommer
 
 **Range officer**:
