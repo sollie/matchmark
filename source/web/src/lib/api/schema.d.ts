@@ -1054,7 +1054,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One combined landscape A4 PDF of every finished match of the competition, rendered on demand and never stored
+         * Competition results PDF of every finished match of the competition, rendered on demand and never stored
          * @description Includes every finished match across all courses ordered by date then match ID, starting each match on a new page with continuous page numbering and no cover page. Unfinished matches are omitted. Responds 422 when no match is finished. Behind the render guard and audited as a `report.download` with details `pdf`.
          */
         get: operations["downloadCompetitionResultsPDF"];
