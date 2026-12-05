@@ -68,8 +68,8 @@ func (r *Repository) RefreshShooter(ctx context.Context, id int64, in ShooterRef
 	return affected(res, mapErr(err))
 }
 
-func (r *Repository) ListShootersDueForSync(ctx context.Context, syncedBefore string) ([]Shooter, error) {
+func (r *Repository) ListActiveShootersWithWAID(ctx context.Context) ([]Shooter, error) {
 	return r.queryShooters(ctx, nil, 0,
-		`WHERE archived = 0 AND waid IS NOT NULL AND (wa1500_synced_at IS NULL OR wa1500_synced_at < ?)`,
-		"wa1500_synced_at IS NOT NULL, wa1500_synced_at, id", syncedBefore)
+		`WHERE archived = 0 AND waid IS NOT NULL`,
+		"wa1500_synced_at IS NOT NULL, wa1500_synced_at, id")
 }

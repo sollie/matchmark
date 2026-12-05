@@ -18,14 +18,33 @@ type fakeRegister struct {
 	mu      sync.Mutex
 	rows    []wa1500.Shooter
 	err     error
+	byQuery func(string) ([]wa1500.Shooter, error)
 	queries []string
 }
 
 func (f *fakeRegister) Search(_ context.Context, q string) ([]wa1500.Shooter, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.queries = append(f.queries, q)
-	return f.rows, f.err
+	fn, rows, err := f.byQuery, f.rows, f.err
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(q)
+	}
+	return rows, err
+}
+
+func (f *fakeRegister) recordedQueries() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.queries))
+	copy(out, f.queries)
+	return out
+}
+
+func (f *fakeRegister) resetQueries() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queries = nil
 }
 
 func (f *fakeRegister) set(rows []wa1500.Shooter, err error) {
@@ -46,7 +65,7 @@ func registerShooter(waid, last, club string, classes map[string]wa1500.Classifi
 
 func newRegisterEnv(t *testing.T, fake *fakeRegister) *apitest.Env {
 	t.Helper()
-	return apitest.NewAdminWithService(t, []service.Option{service.WithShooterRegister(fake)})
+	return apitest.NewAdminWithService(t, []service.Option{service.WithShooterRegister(fake), service.WithShooterSyncPace(0)})
 }
 
 func createShooter(env *apitest.Env, waid string) int {
@@ -276,5 +295,186 @@ func TestResultsShowClassForEntryCategory(t *testing.T) {
 	}
 	if pistol := pub[1].(map[string]any)["groups"].([]any)[0].(map[string]any)["rows"].([]any)[0].(map[string]any); pistol["classification"] != nil {
 		t.Fatalf("shooter without WAID has class %v", pistol)
+	}
+}
+
+func createClubShooter(env *apitest.Env, last, waid, club string) int {
+	body := map[string]any{"last_name": last, "first_name": "Test", "country": "Norway", "club": club}
+	if waid != "" {
+		body["waid"] = waid
+	}
+	return env.ID("POST", "/api/shooters", body)
+}
+
+func TestBackgroundClubBatchAndOpportunisticRefresh(t *testing.T) {
+	fake := &fakeRegister{
+		byQuery: func(q string) ([]wa1500.Shooter, error) {
+			switch q {
+			case "Oslo PK":
+				return []wa1500.Shooter{
+					registerShooter("101", "ONE", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Expert}),
+					registerShooter("102", "TWO", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Master}),
+					registerShooter("103", "THREE", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.HighMaster}),
+					registerShooter("104", "ARCHIVED", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Master}),
+					registerShooter("999", "FOREIGN", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Marksman}),
+				}, nil
+			case "201":
+				return []wa1500.Shooter{registerShooter("201", "SOLO", "Bergen PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Marksman})}, nil
+			case "301":
+				return []wa1500.Shooter{registerShooter("301", "NOCLUB", "", map[string]wa1500.Classification{"Revolver 1500": wa1500.Sharpshooter})}, nil
+			case "401":
+				return []wa1500.Shooter{registerShooter("401", "SHORTA", "PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Marksman})}, nil
+			case "402":
+				return []wa1500.Shooter{registerShooter("402", "SHORTB", "PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Expert})}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	env := newRegisterEnv(t, fake)
+	noclub := createClubShooter(env, "NOCLUB", "301", "Temp Club")
+	addToMatch(env, newMatch(env), noclub, "Revolver 1500", 1)
+	env.Advance(6 * 24 * time.Hour)
+	env.Login()
+
+	fresh := createClubShooter(env, "THREE", "103", "Oslo PK")
+	fake.byQuery = func(prev func(string) ([]wa1500.Shooter, error)) func(string) ([]wa1500.Shooter, error) {
+		return func(q string) ([]wa1500.Shooter, error) {
+			if q == "103" {
+				return []wa1500.Shooter{registerShooter("103", "THREE", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Marksman})}, nil
+			}
+			return prev(q)
+		}
+	}(fake.byQuery)
+	addToMatch(env, newMatch(env), fresh, "Revolver 1500", 1)
+	env.Advance(2 * 24 * time.Hour)
+	env.Login()
+	fake.resetQueries()
+
+	due1 := createClubShooter(env, "ONE", "101", "Oslo PK")
+	due2 := createClubShooter(env, "TWO", "102", "oslo pk")
+	archived := createClubShooter(env, "ARCHIVED", "104", "Oslo PK")
+	env.Do("POST", fmt.Sprintf("/api/shooters/%d/archive", archived), nil)
+	solo := createClubShooter(env, "SOLO", "201", "Bergen PK")
+	short1 := createClubShooter(env, "SHORTA", "401", "PK")
+	short2 := createClubShooter(env, "SHORTB", "402", "PK")
+
+	env.RunShooterSyncBatch()
+
+	gotQueries := fake.recordedQueries()
+	wantQueries := []string{"Oslo PK", "201", "401", "402", "301"}
+	if len(gotQueries) != len(wantQueries) {
+		t.Fatalf("queries = %v, want %v", gotQueries, wantQueries)
+	}
+	for i := range wantQueries {
+		if gotQueries[i] != wantQueries[i] {
+			t.Fatalf("queries = %v, want %v", gotQueries, wantQueries)
+		}
+	}
+	if classOf(t, env, due1, "Revolver 1500").(map[string]any)["name"] != "Expert" {
+		t.Fatal("due1 not updated")
+	}
+	if classOf(t, env, due2, "Revolver 1500").(map[string]any)["name"] != "Master" {
+		t.Fatal("due2 not updated")
+	}
+	if classOf(t, env, fresh, "Revolver 1500").(map[string]any)["name"] != "High Master" {
+		t.Fatal("fresh clubmate not opportunistically updated")
+	}
+	if classOf(t, env, archived, "Revolver 1500") != nil {
+		t.Fatal("archived clubmate was updated")
+	}
+	for _, id := range []int{solo, noclub, short1, short2} {
+		if classOf(t, env, id, "Revolver 1500") == nil {
+			t.Fatalf("shooter %d not updated", id)
+		}
+	}
+}
+
+func TestBackgroundClubMissFallbackClearsClubAndRespectsCooldown(t *testing.T) {
+	fake := &fakeRegister{
+		byQuery: func(q string) ([]wa1500.Shooter, error) {
+			switch q {
+			case "Oslo PK":
+				return []wa1500.Shooter{
+					registerShooter("501", "STAY", "Oslo PK", map[string]wa1500.Classification{"Revolver 1500": wa1500.Expert}),
+				}, nil
+			case "502":
+				return []wa1500.Shooter{
+					registerShooter("502", "LEFT", "", map[string]wa1500.Classification{"Revolver 1500": wa1500.Master}),
+				}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	env := newRegisterEnv(t, fake)
+	stay := createClubShooter(env, "STAY", "501", "Oslo PK")
+	left := createClubShooter(env, "LEFT", "502", "Oslo PK")
+	missing1 := createClubShooter(env, "GHOSTA", "503", "Oslo PK")
+	missing2 := createClubShooter(env, "GHOSTB", "504", "Oslo PK")
+
+	env.RunShooterSyncBatch()
+
+	gotQueries := fake.recordedQueries()
+	wantQueries := []string{"Oslo PK", "502", "503", "504"}
+	if fmt.Sprint(gotQueries) != fmt.Sprint(wantQueries) {
+		t.Fatalf("queries = %v, want %v", gotQueries, wantQueries)
+	}
+	if classOf(t, env, stay, "Revolver 1500") == nil {
+		t.Fatal("stay shooter not updated")
+	}
+	_, leftGot := env.Do("GET", fmt.Sprintf("/api/shooters/%d", left), nil)
+	if leftGot["club"] != "" {
+		t.Fatalf("left club = %q, want empty", leftGot["club"])
+	}
+	if classOf(t, env, missing1, "Revolver 1500") != nil || classOf(t, env, missing2, "Revolver 1500") != nil {
+		t.Fatal("missing shooters unexpectedly updated")
+	}
+
+	env.Advance(time.Hour)
+	env.Login()
+	fake.resetQueries()
+	env.RunShooterSyncBatch()
+
+	gotAfterHour := fake.recordedQueries()
+	wantAfterHour := []string{"503", "504"}
+	if fmt.Sprint(gotAfterHour) != fmt.Sprint(wantAfterHour) {
+		t.Fatalf("queries during club cooldown = %v, want %v", gotAfterHour, wantAfterHour)
+	}
+}
+
+func TestBackgroundClubTooLargeFallsBackButTransientErrorBacksOff(t *testing.T) {
+	fake := &fakeRegister{
+		byQuery: func(q string) ([]wa1500.Shooter, error) {
+			switch q {
+			case "Huge Club":
+				return nil, fmt.Errorf("%w: %w", wa1500.ErrUpstream, wa1500.ErrResponseTooLarge)
+			case "Flaky Club":
+				return nil, wa1500.ErrUpstream
+			case "601":
+				return []wa1500.Shooter{registerShooter("601", "HUGEA", "Huge Club", map[string]wa1500.Classification{"Revolver 1500": wa1500.Expert})}, nil
+			case "602":
+				return []wa1500.Shooter{registerShooter("602", "HUGEB", "Huge Club", map[string]wa1500.Classification{"Revolver 1500": wa1500.Master})}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	env := newRegisterEnv(t, fake)
+	createClubShooter(env, "FLAKYA", "701", "Flaky Club")
+	createClubShooter(env, "FLAKYB", "702", "Flaky Club")
+	createClubShooter(env, "FLAKYC", "703", "Flaky Club")
+	huge1 := createClubShooter(env, "HUGEA", "601", "Huge Club")
+	huge2 := createClubShooter(env, "HUGEB", "602", "Huge Club")
+
+	env.RunShooterSyncBatch()
+
+	gotQueries := fake.recordedQueries()
+	wantQueries := []string{"Flaky Club", "Huge Club", "601", "602"}
+	if fmt.Sprint(gotQueries) != fmt.Sprint(wantQueries) {
+		t.Fatalf("queries = %v, want %v", gotQueries, wantQueries)
+	}
+	if classOf(t, env, huge1, "Revolver 1500") == nil || classOf(t, env, huge2, "Revolver 1500") == nil {
+		t.Fatal("huge club shooters did not fall back to WAID")
 	}
 }
