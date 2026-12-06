@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -227,6 +228,7 @@ func (s *Service) PurgeStaleScreens(ctx context.Context, now time.Time) (int64, 
 }
 
 func (s *Service) RunScreenSweep(ctx context.Context) {
+	slog.InfoContext(ctx, "screen sweep started", "interval", screenSweepEvery.String())
 	ticker := time.NewTicker(screenSweepEvery)
 	defer ticker.Stop()
 	for {

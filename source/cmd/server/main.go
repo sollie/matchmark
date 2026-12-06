@@ -74,6 +74,11 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer func() { _ = closer.Close() }()
+	logTarget := cfg.LogFile
+	if logTarget == "" {
+		logTarget = "stdout"
+	}
+	logger.Info("event log started", "target", logTarget)
 	audit := service.NewAudit(repo, eventLog)
 	auth := service.NewAuth(repo, service.WithAuthAudit(audit))
 	if err := auth.SeedAdmin(cfg.AdminUsername, cfg.AdminPassword); err != nil {
@@ -124,23 +129,40 @@ func run(logger *slog.Logger) error {
 func openDatabase(ctx context.Context, cfg Config) (*sql.DB, []service.Option, error) {
 	if cfg.ReplicationURL == "" {
 		conn, err := db.Open(cfg.DBPath)
-		return conn, nil, err
+		if err != nil {
+			return nil, nil, err
+		}
+		slog.Info("database started", "path", cfg.DBPath, "replicated", false)
+		return conn, nil, nil
 	}
 	conn, syncDB, err := db.OpenReplicated(ctx, cfg.DBPath, cfg.ReplicationURL)
 	if err != nil {
 		return nil, nil, err
 	}
+	slog.Info("database started", "path", cfg.DBPath, "replicated", true)
 	replicator := service.NewReplicator(syncDB, cfg.ReplicationInterval, logf)
 	go replicator.Run(ctx)
-	slog.Info("replication enabled", "url", cfg.ReplicationURL, "interval", cfg.ReplicationInterval.String())
+	slog.Info("replication started", "url", cfg.ReplicationURL, "interval", cfg.ReplicationInterval.String())
 	return conn, []service.Option{service.WithReplicator(replicator)}, nil
 }
 
 func serve(ctx context.Context, srv *http.Server, cfg Config) error {
 	switch cfg.TLSMode {
 	case TLSStatic:
-		slog.Info("listening", "addr", srv.Addr, "tls", "static")
-		return srv.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
+		cert, err := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile)
+		if err != nil {
+			return err
+		}
+		srv.TLSConfig = &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		}
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			return err
+		}
+		slog.Info("http server started", "addr", ln.Addr().String(), "tls", "static")
+		return srv.ServeTLS(ln, "", "")
 	case TLSACME:
 		certmagic.Default.Logger = certmagicLogger()
 		certmagic.DefaultACME.Agreed = true
@@ -154,9 +176,17 @@ func serve(ctx context.Context, srv *http.Server, cfg Config) error {
 		}
 		srv.TLSConfig = magic.TLSConfig()
 		srv.TLSConfig.MinVersion = tls.VersionTLS12
-		slog.Info("listening", "addr", srv.Addr, "tls", "acme", "domain", cfg.ACMEDomain)
-		return srv.ListenAndServeTLS("", "")
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			return err
+		}
+		slog.Info("http server started", "addr", ln.Addr().String(), "tls", "acme", "domain", cfg.ACMEDomain)
+		return srv.ServeTLS(ln, "", "")
 	}
-	slog.Info("listening", "addr", srv.Addr, "tls", "none")
-	return srv.ListenAndServe()
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	slog.Info("http server started", "addr", ln.Addr().String(), "tls", "none")
+	return srv.Serve(ln)
 }
