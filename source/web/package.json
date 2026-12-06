@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.86.0",
+    "@lucide/svelte": "^1.87.0",
     "@number-flow/svelte": "^0.4.2",
     "@tailwindcss/vite": "^4.3.5",
     "bits-ui": "^2.22.0",
@@ -38,7 +38,7 @@
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "prettier-plugin-svelte": "~4.2.0",
-    "svelte": "^5.59.2",
+    "svelte": "^5.60.0",
     "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
