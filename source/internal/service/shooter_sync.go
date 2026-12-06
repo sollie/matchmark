@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
 	"sort"
 	"strings"
 	"sync"
@@ -17,15 +18,16 @@ const (
 	shooterSyncLayout       = "2006-01-02T15:04:05Z"
 	addEntryRefreshAfter    = 24 * time.Hour
 	addEntryRefreshTimeout  = 3 * time.Second
-	backgroundRefreshAfter  = 7 * 24 * time.Hour
-	backgroundSyncInterval  = 24 * time.Hour
+	backgroundRefreshAfter  = 24 * time.Hour
+	backgroundSyncInterval  = time.Hour
+	backgroundSyncJitter    = 15 * time.Minute
 	backgroundSyncBatch     = 20
 	backgroundSyncPace      = 2 * time.Second
 	shooterRefreshBackoff   = 15 * time.Minute
 	backgroundRefreshTimout = 15 * time.Second
 	clubBatchMinShooters    = 2
 	clubBatchMinRunes       = 3
-	clubCooldownDuration    = 24 * time.Hour
+	clubCooldownDuration    = 12 * time.Hour
 )
 
 var errNotInRegister = errors.New("shooter not found in the wa1500 register")
@@ -305,6 +307,15 @@ func (s *Service) RunShooterSync(ctx context.Context) {
 	ticker := time.NewTicker(backgroundSyncInterval)
 	defer ticker.Stop()
 	for {
+		if delay := rand.N(backgroundSyncJitter); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
 		s.SyncDueShooters(ctx)
 		select {
 		case <-ctx.Done():
