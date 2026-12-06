@@ -304,6 +304,10 @@ func (s *Service) RunShooterSync(ctx context.Context) {
 	if s.register == nil {
 		return
 	}
+	slog.InfoContext(ctx, "wa1500 background refresh started",
+		"interval", backgroundSyncInterval.String(),
+		"refresh_after", backgroundRefreshAfter.String(),
+		"max_jitter", backgroundSyncJitter.String())
 	ticker := time.NewTicker(backgroundSyncInterval)
 	defer ticker.Stop()
 	for {
