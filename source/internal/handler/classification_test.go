@@ -260,13 +260,13 @@ func TestBackgroundBatchRefreshesDueShootersOnly(t *testing.T) {
 		t.Fatal("archived or WAID-less shooter refreshed")
 	}
 	calls := fake.calls()
-	env.Advance(6 * 24 * time.Hour)
+	env.Advance(23 * time.Hour)
 	env.Login()
 	env.RunShooterSyncBatch()
 	if fake.calls() != calls {
-		t.Fatal("refreshed before 7 days")
+		t.Fatal("refreshed before 24 hours")
 	}
-	env.Advance(2 * 24 * time.Hour)
+	env.Advance(2 * time.Hour)
 	env.Login()
 	env.RunShooterSyncBatch()
 	if fake.calls() != calls+1 {
@@ -334,7 +334,7 @@ func TestBackgroundClubBatchAndOpportunisticRefresh(t *testing.T) {
 	env := newRegisterEnv(t, fake)
 	noclub := createClubShooter(env, "NOCLUB", "301", "Temp Club")
 	addToMatch(env, newMatch(env), noclub, "Revolver 1500", 1)
-	env.Advance(6 * 24 * time.Hour)
+	env.Advance(20 * time.Hour)
 	env.Login()
 
 	fresh := createClubShooter(env, "THREE", "103", "Oslo PK")
@@ -347,7 +347,7 @@ func TestBackgroundClubBatchAndOpportunisticRefresh(t *testing.T) {
 		}
 	}(fake.byQuery)
 	addToMatch(env, newMatch(env), fresh, "Revolver 1500", 1)
-	env.Advance(2 * 24 * time.Hour)
+	env.Advance(12 * time.Hour)
 	env.Login()
 	fake.resetQueries()
 
