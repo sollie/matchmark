@@ -60,6 +60,10 @@ _Avoid_: Cleaned name, formatted name
 Copying a shooter found in the WA1500 register into the club's own shooters. A shooter with the same WAID is updated; one that only shares the name must be confirmed as the same person or created as a new shooter.
 _Avoid_: Sync
 
+**WA1500 refresh**:
+Updating a known shooter's name, country, club and Classifications from the WA1500 register in the background or when entering a Match.
+_Avoid_: Sync
+
 **New shooter**:
 A shooter without a WAID, typically fresh from the PPC course and needing a Match to get the course accepted.
 _Avoid_: Guest, beginner

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,13 +23,17 @@ const (
 	backgroundSyncPace      = 2 * time.Second
 	shooterRefreshBackoff   = 15 * time.Minute
 	backgroundRefreshTimout = 15 * time.Second
+	clubBatchMinShooters    = 2
+	clubBatchMinRunes       = 3
+	clubCooldownDuration    = 24 * time.Hour
 )
 
 var errNotInRegister = errors.New("shooter not found in the wa1500 register")
 
 type shooterSync struct {
-	mu      sync.Mutex
-	backoff map[int64]time.Time
+	mu           sync.Mutex
+	backoff      map[int64]time.Time
+	clubCooldown map[string]time.Time
 }
 
 func WithShooterRegister(r wa1500.Searcher) Option {
@@ -73,6 +78,10 @@ func (s *Service) refreshShooter(ctx context.Context, sh repository.Shooter) err
 	if found == nil {
 		return errNotInRegister
 	}
+	return s.applyRegisterRow(ctx, sh, *found)
+}
+
+func (s *Service) applyRegisterRow(ctx context.Context, sh repository.Shooter, found wa1500.Shooter) error {
 	in := repository.ShooterRefresh{
 		LastName: NormalizeLastName(found.LastName), FirstName: NormalizeFirstName(found.FirstName),
 		Country: strings.TrimSpace(found.Country), Club: strings.TrimSpace(found.Club),
@@ -87,9 +96,6 @@ func (s *Service) refreshShooter(ctx context.Context, sh repository.Shooter) err
 	}
 	if in.Country == "" {
 		in.Country = sh.Country
-	}
-	if in.Club == "" {
-		in.Club = sh.Club
 	}
 	for category, class := range found.Classes {
 		if class.Valid() {
@@ -116,40 +122,177 @@ func (s *Service) syncedBefore(sh repository.Shooter, age time.Duration) bool {
 	return err != nil || s.now().Sub(at) > age
 }
 
+type dueShooter struct {
+	shooter repository.Shooter
+	order   int
+}
+
+type clubBatch struct {
+	key        string
+	query      string
+	firstOrder int
+	shooters   []dueShooter
+}
+
 func (s *Service) SyncDueShooters(ctx context.Context) {
 	if s.register == nil {
 		return
 	}
-	cutoff := s.now().Add(-backgroundRefreshAfter).UTC().Format(shooterSyncLayout)
-	due, err := s.repo.ListShootersDueForSync(ctx, cutoff)
+	active, err := s.repo.ListActiveShootersWithWAID(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "wa1500 background sync list failed", "error", err)
+		slog.WarnContext(ctx, "wa1500 background refresh list failed", "error", err)
 		return
 	}
-	attempts, failed := 0, 0
-	defer func() {
-		if attempts > 0 {
-			slog.InfoContext(ctx, "wa1500 background sync", "due", len(due), "attempted", attempts, "failed", failed)
+	byWAID := make(map[string]repository.Shooter, len(active))
+	var due []dueShooter
+	for _, sh := range active {
+		byWAID[sh.WAID] = sh
+		if s.syncedBefore(sh, backgroundRefreshAfter) && !s.inBackoff(sh.ID) {
+			due = append(due, dueShooter{shooter: sh, order: len(due)})
 		}
-	}()
-	for _, sh := range due {
-		if ctx.Err() != nil || attempts == backgroundSyncBatch {
-			return
-		}
-		if s.inBackoff(sh.ID) {
+	}
+	if len(due) == 0 {
+		return
+	}
+
+	clubGroups := map[string]*clubBatch{}
+	var waidQueue []dueShooter
+	for _, ds := range due {
+		query := strings.TrimSpace(ds.shooter.Club)
+		key := strings.ToLower(query)
+		if len([]rune(key)) < clubBatchMinRunes || s.inClubCooldown(key) {
+			waidQueue = append(waidQueue, ds)
 			continue
 		}
-		if attempts > 0 && s.syncPace > 0 {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(s.syncPace):
+		g, ok := clubGroups[key]
+		if !ok {
+			g = &clubBatch{key: key, query: query, firstOrder: ds.order}
+			clubGroups[key] = g
+		}
+		g.shooters = append(g.shooters, ds)
+	}
+
+	var batches []*clubBatch
+	for _, g := range clubGroups {
+		if len(g.shooters) >= clubBatchMinShooters {
+			batches = append(batches, g)
+		} else {
+			waidQueue = append(waidQueue, g.shooters...)
+		}
+	}
+	sort.Slice(batches, func(i, j int) bool {
+		if len(batches[i].shooters) != len(batches[j].shooters) {
+			return len(batches[i].shooters) > len(batches[j].shooters)
+		}
+		return batches[i].firstOrder < batches[j].firstOrder
+	})
+
+	requests, clubRequests, waidRequests, refreshed, failed := 0, 0, 0, 0, 0
+	updatedIDs := map[int64]bool{}
+	defer func() {
+		if requests > 0 {
+			slog.InfoContext(ctx, "wa1500 background refresh",
+				"due", len(due), "requests", requests,
+				"club_requests", clubRequests, "waid_requests", waidRequests,
+				"refreshed", refreshed, "failed", failed)
+		}
+	}()
+
+	pace := func() bool {
+		if requests == 0 || s.syncPace <= 0 {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(s.syncPace):
+			return true
+		}
+	}
+
+	for _, batch := range batches {
+		if ctx.Err() != nil || requests >= backgroundSyncBatch {
+			return
+		}
+		var remaining []dueShooter
+		for _, ds := range batch.shooters {
+			if !updatedIDs[ds.shooter.ID] && !s.inBackoff(ds.shooter.ID) {
+				remaining = append(remaining, ds)
 			}
 		}
-		attempts++
+		if len(remaining) < clubBatchMinShooters {
+			waidQueue = append(waidQueue, remaining...)
+			continue
+		}
+		if !pace() {
+			return
+		}
+		requests++
+		clubRequests++
 		reqCtx, cancel := context.WithTimeout(ctx, backgroundRefreshTimout)
-		if s.RefreshShooter(reqCtx, sh) != nil {
+		rows, searchErr := s.register.Search(reqCtx, batch.query)
+		if searchErr != nil {
+			cancel()
 			failed++
+			slog.WarnContext(ctx, "wa1500 club refresh failed", "club", batch.query, "error", searchErr)
+			if errors.Is(searchErr, wa1500.ErrResponseTooLarge) {
+				s.setClubCooldown(batch.key)
+				waidQueue = append(waidQueue, remaining...)
+			} else {
+				for _, ds := range remaining {
+					s.setBackoff(ds.shooter.ID)
+				}
+			}
+			continue
+		}
+		s.setClubCooldown(batch.key)
+		seenWAID := map[string]bool{}
+		for _, row := range rows {
+			if seenWAID[row.WAID] {
+				continue
+			}
+			seenWAID[row.WAID] = true
+			local, ok := byWAID[row.WAID]
+			if !ok || updatedIDs[local.ID] {
+				continue
+			}
+			if applyErr := s.applyRegisterRow(reqCtx, local, row); applyErr != nil {
+				failed++
+				slog.WarnContext(ctx, "wa1500 club refresh save failed", "shooter_id", local.ID, "waid", local.WAID, "error", applyErr)
+				continue
+			}
+			updatedIDs[local.ID] = true
+			refreshed++
+		}
+		cancel()
+		for _, ds := range remaining {
+			if !updatedIDs[ds.shooter.ID] {
+				waidQueue = append(waidQueue, ds)
+			}
+		}
+	}
+
+	sort.Slice(waidQueue, func(i, j int) bool {
+		return waidQueue[i].order < waidQueue[j].order
+	})
+	for _, ds := range waidQueue {
+		if ctx.Err() != nil || requests >= backgroundSyncBatch {
+			return
+		}
+		if updatedIDs[ds.shooter.ID] || s.inBackoff(ds.shooter.ID) {
+			continue
+		}
+		if !pace() {
+			return
+		}
+		requests++
+		waidRequests++
+		reqCtx, cancel := context.WithTimeout(ctx, backgroundRefreshTimout)
+		if s.RefreshShooter(reqCtx, ds.shooter) != nil {
+			failed++
+		} else {
+			updatedIDs[ds.shooter.ID] = true
+			refreshed++
 		}
 		cancel()
 	}
@@ -192,4 +335,27 @@ func (s *Service) setBackoff(id int64) {
 		s.sync.backoff = map[int64]time.Time{}
 	}
 	s.sync.backoff[id] = s.now().Add(shooterRefreshBackoff)
+}
+
+func (s *Service) inClubCooldown(key string) bool {
+	s.sync.mu.Lock()
+	defer s.sync.mu.Unlock()
+	until, ok := s.sync.clubCooldown[key]
+	if !ok {
+		return false
+	}
+	if !s.now().Before(until) {
+		delete(s.sync.clubCooldown, key)
+		return false
+	}
+	return true
+}
+
+func (s *Service) setClubCooldown(key string) {
+	s.sync.mu.Lock()
+	defer s.sync.mu.Unlock()
+	if s.sync.clubCooldown == nil {
+		s.sync.clubCooldown = map[string]time.Time{}
+	}
+	s.sync.clubCooldown[key] = s.now().Add(clubCooldownDuration)
 }
