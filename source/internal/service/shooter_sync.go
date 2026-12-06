@@ -18,7 +18,7 @@ const (
 	addEntryRefreshAfter    = 24 * time.Hour
 	addEntryRefreshTimeout  = 3 * time.Second
 	backgroundRefreshAfter  = 7 * 24 * time.Hour
-	backgroundSyncInterval  = time.Hour
+	backgroundSyncInterval  = 24 * time.Hour
 	backgroundSyncBatch     = 20
 	backgroundSyncPace      = 2 * time.Second
 	shooterRefreshBackoff   = 15 * time.Minute
