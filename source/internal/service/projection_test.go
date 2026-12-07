@@ -393,3 +393,96 @@ func TestMatchProjectionVisibilityMasking(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchProjectionResultsPDFData(t *testing.T) {
+	hm := int(wa1500.HighMaster)
+	mk := int(wa1500.Marksman)
+	remark := "Check grip"
+	match := repository.Match{
+		ID:         7,
+		Name:       "Spring 1500",
+		Date:       "2026-05-01",
+		Course:     "150",
+		Status:     string(StatusFinished),
+		Classified: true,
+		EffectiveReferees: []repository.Official{
+			{WAID: "W900", Name: "Ref One"},
+			{WAID: "W901", Name: ""},
+		},
+		EffectiveRangeOfficers: []repository.Official{
+			{WAID: "W902", Name: "RO One"},
+		},
+	}
+	eHM := reportEntry(1, "ALPHA", "1001", "Revolver 1500", false,
+		reportSegment(1, repository.StatusAccepted, repository.RingCounts{X: 10, Ten: 14}),
+		reportSegment(2, repository.StatusOpen, repository.RingCounts{X: 18}),
+	)
+	eHM.Club = strPtr("Oslo PPC")
+	eHM.Country = strPtr("NOR")
+	eHM.ClassificationAtMatch = &hm
+	eHM.Class = &hm
+	eHM.Remarks = &remark
+	eMK := reportEntry(2, "BRAVO", "", "Revolver 1500", false,
+		reportSegment(1, repository.StatusAccepted, repository.RingCounts{X: 4, Ten: 20}),
+	)
+	eMK.Club = strPtr("Oslo PPC")
+	eMK.Country = strPtr("NOR")
+	eMK.ClassificationAtMatch = &mk
+	eMK.Class = &mk
+	eDNF := reportEntry(3, "CHARLIE", "1003", "Revolver 1500", true,
+		reportSegment(1, repository.StatusAccepted, repository.RingCounts{X: 24}),
+	)
+
+	meta := PDFMeta{
+		Competition: "Spring Cup",
+		Range:       "Main Range",
+		ClubName:    "Oslo PPC",
+		Logo:        []byte("pngbytes"),
+		LogoType:    "image/png",
+	}
+	data, err := NewMatchProjection(match, showAll, []repository.ReportEntry{eHM, eMK, eDNF}).ResultsPDFData(meta)
+	if err != nil {
+		t.Fatalf("ResultsPDFData: %v", err)
+	}
+	if data.Competition != "Spring Cup" || data.Range != "Main Range" || data.ClubName != "Oslo PPC" || data.LogoType != "image/png" {
+		t.Fatalf("metadata = %+v", data)
+	}
+	if len(data.Referees) != 2 || data.Referees[0] != "Ref One" || data.Referees[1] != "W901" {
+		t.Fatalf("referees = %v", data.Referees)
+	}
+	if len(data.RangeOfficers) != 1 || data.RangeOfficers[0] != "RO One" {
+		t.Fatalf("range officers = %v", data.RangeOfficers)
+	}
+	if len(data.Segments) == 0 || len(data.Headings) != len(data.Segments) || len(data.SumGroups) == 0 {
+		t.Fatalf("course layout missing: segs=%d headings=%d sumGroups=%d", len(data.Segments), len(data.Headings), len(data.SumGroups))
+	}
+	if len(data.Categories) != 1 || len(data.Categories[0].Groups) != 2 {
+		t.Fatalf("categories = %+v", data.Categories)
+	}
+	g0 := data.Categories[0].Groups[0]
+	if g0.Class != "High Master" || len(g0.Rows) != 1 || g0.Rows[0].Total != 240 || *g0.Rows[0].Classification != "High Master" || *g0.Rows[0].Remarks != "Check grip" {
+		t.Fatalf("group 0 = %+v", g0)
+	}
+	if g0.Rows[0].Segments[1].Score != nil {
+		t.Fatalf("unaccepted segment 2 must have nil score, got %v", *g0.Rows[0].Segments[1].Score)
+	}
+	g1 := data.Categories[0].Groups[1]
+	if g1.Class != "Marksman" || len(g1.Rows) != 2 || g1.Rows[0].DNF || !g1.Rows[1].DNF || *g1.Rows[1].LastName != "CHARLIE" {
+		t.Fatalf("group 1 (with DNF appended) = %+v", g1)
+	}
+	if len(data.NewShooters) != 1 || data.NewShooters[0].LastName != "BRAVO" || data.NewShooters[0].Total != 240 {
+		t.Fatalf("new shooters = %+v", data.NewShooters)
+	}
+
+	hidden, err := NewMatchProjection(match, repository.Visibility{}, []repository.ReportEntry{eHM, eMK, eDNF}).ResultsPDFData(meta)
+	if err != nil {
+		t.Fatalf("hidden ResultsPDFData: %v", err)
+	}
+	row := hidden.Categories[0].Groups[0].Rows[0]
+	if row.LastName != nil || row.Club != nil || row.Country != nil || row.Classification != nil || row.XCount != nil || row.Segments[0].Score != nil {
+		t.Fatalf("hidden row leaked fields: %+v", row)
+	}
+	if len(hidden.NewShooters) != 0 {
+		t.Fatalf("hidden new shooters = %+v, want empty", hidden.NewShooters)
+	}
+}

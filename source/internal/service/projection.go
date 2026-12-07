@@ -2,7 +2,9 @@ package service
 
 import (
 	"sort"
+	"time"
 
+	"github.com/sollie/matchmark/internal/report"
 	"github.com/sollie/matchmark/internal/repository"
 	"github.com/sollie/matchmark/internal/rulebook"
 	"github.com/sollie/matchmark/internal/wa1500"
@@ -269,6 +271,71 @@ func (p MatchProjection) Standings() []StandingView {
 	return out
 }
 
+type PDFMeta struct {
+	Competition string
+	Range       string
+	ClubName    string
+	Logo        []byte
+	LogoType    string
+	Generated   time.Time
+}
+
+type projectedGroup struct {
+	class  *wa1500.Classification
+	ranked []scoredEntry
+}
+
+type projectedCategory struct {
+	category string
+	grouped  bool
+	groups   []projectedGroup
+	ranked   []scoredEntry
+	dnf      []scoredEntry
+}
+
+func (p MatchProjection) projectedCategories() []projectedCategory {
+	byCategory := map[string][]scoredEntry{}
+	dnfByCategory := map[string][]scoredEntry{}
+	for _, se := range p.entries {
+		if se.entry.Withdrawn {
+			dnfByCategory[se.entry.Category] = append(dnfByCategory[se.entry.Category], se)
+			continue
+		}
+		byCategory[se.entry.Category] = append(byCategory[se.entry.Category], se)
+	}
+	var out []projectedCategory
+	for _, category := range rulebook.Categories() {
+		ranked := byCategory[category]
+		dnf := dnfByCategory[category]
+		if len(ranked) == 0 && len(dnf) == 0 {
+			continue
+		}
+		sortScored(ranked)
+		pc := projectedCategory{
+			category: category,
+			grouped:  p.grouped[category],
+			ranked:   ranked,
+			dnf:      dnf,
+		}
+		if pc.grouped {
+			groups := map[wa1500.Classification][]scoredEntry{}
+			for _, se := range ranked {
+				groups[*se.effectiveClass] = append(groups[*se.effectiveClass], se)
+			}
+			for _, class := range classOrder {
+				members := groups[class]
+				if len(members) == 0 {
+					continue
+				}
+				c := class
+				pc.groups = append(pc.groups, projectedGroup{class: &c, ranked: members})
+			}
+		}
+		out = append(out, pc)
+	}
+	return out
+}
+
 func (p MatchProjection) Results(rangeName string) (ResultsView, error) {
 	course, err := rulebook.CourseByKey(p.match.Course)
 	if err != nil {
@@ -290,54 +357,169 @@ func (p MatchProjection) Results(rangeName string) (ResultsView, error) {
 	for i := range course.Segments {
 		out.Segments[i] = course.Segments[i].Number
 	}
-	byCategory := map[string][]scoredEntry{}
-	dnfByCategory := map[string][]scoredEntry{}
-	for _, se := range p.entries {
-		if se.entry.Withdrawn {
-			dnfByCategory[se.entry.Category] = append(dnfByCategory[se.entry.Category], se)
-			continue
-		}
-		byCategory[se.entry.Category] = append(byCategory[se.entry.Category], se)
-	}
-	for _, category := range rulebook.Categories() {
-		ranked := byCategory[category]
-		dnf := dnfByCategory[category]
-		if len(ranked) == 0 && len(dnf) == 0 {
-			continue
-		}
-		sortScored(ranked)
+	for _, pc := range p.projectedCategories() {
 		cat := ResultsCategory{
-			Category:     category,
+			Category:     pc.category,
 			Rows:         []ResultsRow{},
 			Groups:       []ResultsGroup{},
-			DidNotFinish: make([]ResultsDNFRow, len(dnf)),
+			DidNotFinish: make([]ResultsDNFRow, len(pc.dnf)),
 		}
-		if p.grouped[category] {
-			groups := map[wa1500.Classification][]scoredEntry{}
-			for _, se := range ranked {
-				groups[*se.effectiveClass] = append(groups[*se.effectiveClass], se)
-			}
-			for _, class := range classOrder {
-				members := groups[class]
-				if len(members) == 0 {
-					continue
-				}
-				cat.Groups = append(cat.Groups, ResultsGroup{Class: class, Rows: projectRankedRows(members, p.vis)})
+		if pc.grouped {
+			for _, g := range pc.groups {
+				cat.Groups = append(cat.Groups, ResultsGroup{Class: *g.class, Rows: projectRankedRows(g.ranked, p.vis)})
 			}
 		} else {
-			cat.Rows = projectRankedRows(ranked, p.vis)
+			cat.Rows = projectRankedRows(pc.ranked, p.vis)
 		}
-		for _, se := range ranked {
+		for _, se := range pc.ranked {
 			if p.vis.Names && se.entry.Shooter.WAID == "" {
-				out.NewShooters = append(out.NewShooters, projectNewShooter(se, category, p.vis))
+				out.NewShooters = append(out.NewShooters, projectNewShooter(se, pc.category, p.vis))
 			}
 		}
-		for i, se := range dnf {
+		for i, se := range pc.dnf {
 			cat.DidNotFinish[i] = projectDNFRow(se, p.vis)
 		}
 		out.Categories = append(out.Categories, cat)
 	}
 	return out, nil
+}
+
+func (p MatchProjection) ResultsPDFData(meta PDFMeta) (report.ResultsPDFData, error) {
+	course, err := rulebook.CourseByKey(p.match.Course)
+	if err != nil {
+		return report.ResultsPDFData{}, err
+	}
+	data := report.ResultsPDFData{
+		ClubName:      meta.ClubName,
+		Logo:          meta.Logo,
+		LogoType:      meta.LogoType,
+		Generated:     meta.Generated,
+		Competition:   meta.Competition,
+		Name:          p.match.Name,
+		Date:          p.match.Date,
+		CourseLabel:   course.Label,
+		Referees:      officialNames(p.match.EffectiveReferees),
+		RangeOfficers: officialNames(p.match.EffectiveRangeOfficers),
+		Range:         meta.Range,
+		Segments:      make([]int, len(course.Segments)),
+		Headings:      make([]string, len(course.Segments)),
+		SumGroups:     make([]report.ResultsPDFSumGroup, len(course.SumGroups)),
+	}
+	for i, seg := range course.Segments {
+		data.Segments[i] = seg.Number
+		data.Headings[i] = seg.Short
+	}
+	for i, g := range course.SumGroups {
+		data.SumGroups[i] = report.ResultsPDFSumGroup{Heading: g.Heading, Segments: g.Segments}
+	}
+	for _, pc := range p.projectedCategories() {
+		sections := pc.groups
+		if !pc.grouped {
+			sections = []projectedGroup{{ranked: pc.ranked}}
+		}
+		cat := report.ResultsPDFCategory{Category: pc.category}
+		for i, g := range sections {
+			group := report.ResultsPDFGroup{}
+			if g.class != nil {
+				group.Class = g.class.Name()
+			}
+			group.Rows = projectRankedPDFRows(g.ranked, p.vis)
+			if i == len(sections)-1 {
+				for _, se := range pc.dnf {
+					group.Rows = append(group.Rows, projectDNFPDFRow(se, p.vis))
+				}
+			}
+			if len(group.Rows) > 0 {
+				cat.Groups = append(cat.Groups, group)
+			}
+		}
+		if len(cat.Groups) > 0 {
+			data.Categories = append(data.Categories, cat)
+		}
+		for _, se := range pc.ranked {
+			if p.vis.Names && se.entry.Shooter.WAID == "" {
+				m := maskEntry(se, p.vis)
+				data.NewShooters = append(data.NewShooters, report.ResultsPDFNewShooter{
+					LastName:  se.entry.Shooter.LastName,
+					FirstName: se.entry.Shooter.FirstName,
+					Category:  pc.category,
+					Club:      m.club,
+					Country:   m.country,
+					Total:     se.total,
+					XCount:    m.xCount,
+				})
+			}
+		}
+	}
+	return data, nil
+}
+
+func projectRankedPDFRows(ranked []scoredEntry, vis repository.Visibility) []report.ResultsPDFRow {
+	rows := make([]report.ResultsPDFRow, len(ranked))
+	rank := 0
+	for i, se := range ranked {
+		if i == 0 || se.total != ranked[i-1].total || se.rings.X != ranked[i-1].rings.X {
+			rank = i + 1
+		}
+		m := maskEntry(se, vis)
+		row := report.ResultsPDFRow{
+			Rank:      rank,
+			LastName:  m.lastName,
+			FirstName: m.firstName,
+			WAID:      m.waid,
+			Club:      m.club,
+			Country:   m.country,
+			Remarks:   m.remarks,
+			Segments:  projectPDFSegments(se.segments, vis),
+			Total:     se.total,
+			XCount:    m.xCount,
+		}
+		if m.class != nil {
+			name := m.class.Name()
+			row.Classification = &name
+		}
+		rows[i] = row
+	}
+	return rows
+}
+
+func projectDNFPDFRow(se scoredEntry, vis repository.Visibility) report.ResultsPDFRow {
+	m := maskEntry(se, vis)
+	return report.ResultsPDFRow{
+		LastName:  m.lastName,
+		FirstName: m.firstName,
+		WAID:      m.waid,
+		Club:      m.club,
+		Country:   m.country,
+		Remarks:   m.remarks,
+		Segments:  projectPDFSegments(se.segments, vis),
+		DNF:       true,
+	}
+}
+
+func projectPDFSegments(segments []scoredSegment, vis repository.Visibility) []report.ResultsPDFSegment {
+	out := make([]report.ResultsPDFSegment, len(segments))
+	for i, st := range segments {
+		ps := report.ResultsPDFSegment{Segment: st.number}
+		if st.accepted && vis.SegmentScores {
+			score := st.score
+			ps.Score = &score
+		}
+		out[i] = ps
+	}
+	return out
+}
+
+func officialNames(list []repository.Official) []string {
+	out := make([]string, 0, len(list))
+	for _, o := range list {
+		if o.Name != "" {
+			out = append(out, o.Name)
+		} else {
+			out = append(out, o.WAID)
+		}
+	}
+	return out
 }
 
 func projectRankedRows(ranked []scoredEntry, vis repository.Visibility) []ResultsRow {
