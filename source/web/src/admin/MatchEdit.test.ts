@@ -134,6 +134,7 @@ describe("MatchEdit", () => {
   it("picks officials from users that have a WAID, leaving out those already listed", async () => {
     const { calls, user } = setup();
     await screen.findByRole("combobox", { name: "Pick range officer from users" });
+    expect(calls.filter((c) => c.path === "/api/officials/candidates")).toHaveLength(1);
     await user.click(screen.getByRole("combobox", { name: "Pick referee from users" }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent?.trim())).toEqual([
       "ola (2002)",
@@ -148,6 +149,19 @@ describe("MatchEdit", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saves(calls)[0].body).toMatchObject({ range_officer_waids: ["2002"] });
+  });
+
+  it("drops blank official rows so empty roles inherit from the competition", async () => {
+    const { calls, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Remove referee 1" }));
+    await user.click(screen.getByRole("button", { name: "Add referee" }));
+    await user.type(screen.getByLabelText("Referee WAID 1"), "   ");
+    await user.click(screen.getByRole("button", { name: "Add range officer" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saves(calls)[0].body).toMatchObject({
+      referee_waids: [],
+      range_officer_waids: [],
+    });
   });
 
   it("sends the Classified match toggle, also once the match has started", async () => {

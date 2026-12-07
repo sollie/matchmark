@@ -4,11 +4,19 @@ import userEvent from "@testing-library/user-event";
 import CompetitionForm from "./CompetitionForm.svelte";
 import { stubFetch } from "../test/fetch";
 import { dateGroup, dateSegment, setDate } from "../test/datePicker";
+import { choose } from "../test/select";
 
-function setup() {
+const candidates = [
+  { username: "rita", waid: "1001" },
+  { username: "ola", waid: "2002" },
+];
+
+function setup(officialCandidates: { username: string; waid: string }[] = []) {
   const calls = stubFetch((call) => {
     if (call.path === "/api/ranges") return { body: { ranges: [] } };
-    if (call.path === "/api/officials/candidates") return { body: { candidates: [] } };
+    if (call.path === "/api/officials/candidates") {
+      return { body: { candidates: officialCandidates } };
+    }
     return undefined;
   });
   const saved = vi.fn();
@@ -90,5 +98,24 @@ describe("CompetitionForm", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
     expect(writes(calls)[0].body).toMatchObject({ name: "Spring" });
+  });
+
+  it("loads official candidates once per form and submits trimmed non-blank WAIDs", async () => {
+    const { calls, saved, user } = setup(candidates);
+    await screen.findByRole("combobox", { name: "Pick referee from users" });
+    expect(calls.filter((c) => c.path === "/api/officials/candidates")).toHaveLength(1);
+    await user.type(screen.getByLabelText("Competition name"), "Spring");
+    await choose(user, "Pick referee from users", "rita (1001)");
+    await user.click(screen.getByRole("button", { name: "Add referee" }));
+    await user.type(screen.getByLabelText("Referee WAID 2"), "   ");
+    await user.click(screen.getByRole("button", { name: "Add range officer" }));
+    await user.type(screen.getByLabelText("Range officer WAID 1"), " 2002 ");
+    await user.click(screen.getByRole("button", { name: "Add range officer" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(writes(calls)[0].body).toMatchObject({
+      referee_waids: ["1001"],
+      range_officer_waids: ["2002"],
+    });
   });
 });

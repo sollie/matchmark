@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { api } from "../lib/api/client";
+  import type { OfficialCandidate } from "../lib/officials.svelte";
   import Button from "../lib/ui/Button.svelte";
   import Field from "../lib/ui/Field.svelte";
   import Input from "../lib/ui/Input.svelte";
@@ -8,17 +7,15 @@
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
 
-  let { role, waids = $bindable() }: { role: string; waids: string[] } = $props();
+  let {
+    role,
+    candidates,
+    waids = $bindable(),
+  }: { role: string; candidates: OfficialCandidate[]; waids: string[] } = $props();
 
-  let candidates = $state<{ username: string; waid: string }[]>([]);
   let picked = $state("");
-  const pickable = $derived(candidates.filter((c) => !waids.includes(c.waid)));
+  const pickable = $derived(candidates.filter((c) => !waids.some((w) => w.trim() === c.waid)));
   const lower = $derived(role.toLowerCase());
-
-  onMount(async () => {
-    const { data } = await api.GET("/api/officials/candidates");
-    if (data) candidates = data.candidates;
-  });
 
   function pick(waid: string) {
     picked = "";
