@@ -223,6 +223,20 @@ func maskEntry(se scoredEntry, vis repository.Visibility) maskedFields {
 	return m
 }
 
+func (p MatchProjection) AcceptedEntries() []repository.ReportEntry {
+	out := make([]repository.ReportEntry, len(p.entries))
+	for i, se := range p.entries {
+		entry := se.entry
+		entry.Segments = make([]repository.ReportSegment, len(se.entry.Segments))
+		copy(entry.Segments, se.entry.Segments)
+		for j, st := range se.segments {
+			entry.Segments[j].Counts = st.counts
+		}
+		out[i] = entry
+	}
+	return out
+}
+
 func (p MatchProjection) Standings() []StandingView {
 	ordered := append([]scoredEntry(nil), p.entries...)
 	sortScored(ordered)
@@ -336,11 +350,27 @@ func (p MatchProjection) projectedCategories() []projectedCategory {
 	return out
 }
 
+func (p MatchProjection) newShooters(categories []projectedCategory) []ResultsNewShooter {
+	out := []ResultsNewShooter{}
+	if !p.vis.Names {
+		return out
+	}
+	for _, pc := range categories {
+		for _, se := range pc.ranked {
+			if se.entry.Shooter.WAID == "" {
+				out = append(out, projectNewShooter(se, pc.category, p.vis))
+			}
+		}
+	}
+	return out
+}
+
 func (p MatchProjection) Results(rangeName string) (ResultsView, error) {
 	course, err := rulebook.CourseByKey(p.match.Course)
 	if err != nil {
 		return ResultsView{}, err
 	}
+	categories := p.projectedCategories()
 	out := ResultsView{
 		Match: ResultsMatch{
 			ID:          p.match.ID,
@@ -352,12 +382,12 @@ func (p MatchProjection) Results(rangeName string) (ResultsView, error) {
 		},
 		Segments:    make([]int, len(course.Segments)),
 		Categories:  []ResultsCategory{},
-		NewShooters: []ResultsNewShooter{},
+		NewShooters: p.newShooters(categories),
 	}
 	for i := range course.Segments {
 		out.Segments[i] = course.Segments[i].Number
 	}
-	for _, pc := range p.projectedCategories() {
+	for _, pc := range categories {
 		cat := ResultsCategory{
 			Category:     pc.category,
 			Rows:         []ResultsRow{},
@@ -370,11 +400,6 @@ func (p MatchProjection) Results(rangeName string) (ResultsView, error) {
 			}
 		} else {
 			cat.Rows = projectRankedRows(pc.ranked, p.vis)
-		}
-		for _, se := range pc.ranked {
-			if p.vis.Names && se.entry.Shooter.WAID == "" {
-				out.NewShooters = append(out.NewShooters, projectNewShooter(se, pc.category, p.vis))
-			}
 		}
 		for i, se := range pc.dnf {
 			cat.DidNotFinish[i] = projectDNFRow(se, p.vis)
@@ -389,6 +414,7 @@ func (p MatchProjection) ResultsPDFData(meta PDFMeta) (report.ResultsPDFData, er
 	if err != nil {
 		return report.ResultsPDFData{}, err
 	}
+	categories := p.projectedCategories()
 	data := report.ResultsPDFData{
 		ClubName:      meta.ClubName,
 		Logo:          meta.Logo,
@@ -412,7 +438,7 @@ func (p MatchProjection) ResultsPDFData(meta PDFMeta) (report.ResultsPDFData, er
 	for i, g := range course.SumGroups {
 		data.SumGroups[i] = report.ResultsPDFSumGroup{Heading: g.Heading, Segments: g.Segments}
 	}
-	for _, pc := range p.projectedCategories() {
+	for _, pc := range categories {
 		sections := pc.groups
 		if !pc.grouped {
 			sections = []projectedGroup{{ranked: pc.ranked}}
@@ -436,31 +462,35 @@ func (p MatchProjection) ResultsPDFData(meta PDFMeta) (report.ResultsPDFData, er
 		if len(cat.Groups) > 0 {
 			data.Categories = append(data.Categories, cat)
 		}
-		for _, se := range pc.ranked {
-			if p.vis.Names && se.entry.Shooter.WAID == "" {
-				m := maskEntry(se, p.vis)
-				data.NewShooters = append(data.NewShooters, report.ResultsPDFNewShooter{
-					LastName:  se.entry.Shooter.LastName,
-					FirstName: se.entry.Shooter.FirstName,
-					Category:  pc.category,
-					Club:      m.club,
-					Country:   m.country,
-					Total:     se.total,
-					XCount:    m.xCount,
-				})
-			}
-		}
+	}
+	for _, ns := range p.newShooters(categories) {
+		data.NewShooters = append(data.NewShooters, report.ResultsPDFNewShooter{
+			LastName:  ns.LastName,
+			FirstName: ns.FirstName,
+			Category:  ns.Category,
+			Club:      ns.Club,
+			Country:   ns.Country,
+			Total:     ns.Total,
+			XCount:    ns.XCount,
+		})
 	}
 	return data, nil
 }
 
-func projectRankedPDFRows(ranked []scoredEntry, vis repository.Visibility) []report.ResultsPDFRow {
-	rows := make([]report.ResultsPDFRow, len(ranked))
+func rankEntries[T any](ranked []scoredEntry, build func(scoredEntry, int) T) []T {
+	rows := make([]T, len(ranked))
 	rank := 0
 	for i, se := range ranked {
 		if i == 0 || se.total != ranked[i-1].total || se.rings.X != ranked[i-1].rings.X {
 			rank = i + 1
 		}
+		rows[i] = build(se, rank)
+	}
+	return rows
+}
+
+func projectRankedPDFRows(ranked []scoredEntry, vis repository.Visibility) []report.ResultsPDFRow {
+	return rankEntries(ranked, func(se scoredEntry, rank int) report.ResultsPDFRow {
 		m := maskEntry(se, vis)
 		row := report.ResultsPDFRow{
 			Rank:      rank,
@@ -478,9 +508,8 @@ func projectRankedPDFRows(ranked []scoredEntry, vis repository.Visibility) []rep
 			name := m.class.Name()
 			row.Classification = &name
 		}
-		rows[i] = row
-	}
-	return rows
+		return row
+	})
 }
 
 func projectDNFPDFRow(se scoredEntry, vis repository.Visibility) report.ResultsPDFRow {
@@ -523,15 +552,9 @@ func officialNames(list []repository.Official) []string {
 }
 
 func projectRankedRows(ranked []scoredEntry, vis repository.Visibility) []ResultsRow {
-	rows := make([]ResultsRow, len(ranked))
-	rank := 0
-	for i, se := range ranked {
-		if i == 0 || se.total != ranked[i-1].total || se.rings.X != ranked[i-1].rings.X {
-			rank = i + 1
-		}
-		rows[i] = projectResultsRow(se, rank, vis)
-	}
-	return rows
+	return rankEntries(ranked, func(se scoredEntry, rank int) ResultsRow {
+		return projectResultsRow(se, rank, vis)
+	})
 }
 
 func projectResultsSegments(segments []scoredSegment, vis repository.Visibility, includeRings bool) []ResultsSegment {

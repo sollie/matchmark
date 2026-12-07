@@ -390,3 +390,21 @@ func TestOfficialLookupChecksShooterTableFirstAndRefreshesStaleShooter(t *testin
 		t.Fatalf("register queried for a fresh shooter: %d", fake.calls())
 	}
 }
+
+func TestOfficialLookupFallsBackToStaleLocalShooterOnUpstreamFailure(t *testing.T) {
+	env, fake := officialsEnv(t)
+	createShooter(env, "1001")
+	fake.set(nil, wa1500.ErrUpstream)
+
+	status, out := env.Do("POST", "/api/matches", matchBody(map[string]any{"referee_waids": []string{"1001"}}))
+	if status != http.StatusCreated {
+		t.Fatalf("stale official assignment must fall back to local shooter: %d %v", status, out)
+	}
+	m := getMatch(t, env, int(out["id"].(float64)))
+	if got := officialList(m, "referees"); !sameList(got, []string{"1001=Mike ANDERSON"}) {
+		t.Fatalf("referees: %v", got)
+	}
+	if fake.calls() != 1 {
+		t.Fatalf("register queries: %d, want 1", fake.calls())
+	}
+}

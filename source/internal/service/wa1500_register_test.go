@@ -16,16 +16,19 @@ import (
 )
 
 type fakeWA1500Searcher struct {
-	mu      sync.Mutex
-	results []wa1500.Shooter
-	err     error
-	byQuery func(string) ([]wa1500.Shooter, error)
-	queries []string
+	mu          sync.Mutex
+	results     []wa1500.Shooter
+	err         error
+	byQuery     func(string) ([]wa1500.Shooter, error)
+	queries     []string
+	hadDeadline bool
 }
 
-func (f *fakeWA1500Searcher) Search(_ context.Context, q string) ([]wa1500.Shooter, error) {
+func (f *fakeWA1500Searcher) Search(ctx context.Context, q string) ([]wa1500.Shooter, error) {
+	_, ok := ctx.Deadline()
 	f.mu.Lock()
 	f.queries = append(f.queries, q)
+	f.hadDeadline = ok
 	fn, results, err := f.byQuery, f.results, f.err
 	f.mu.Unlock()
 	if fn != nil {
@@ -345,6 +348,38 @@ func TestWA1500BackgroundClubBatchAndCooldown(t *testing.T) {
 	qs = fake.recordedQueries()
 	if len(qs) < 4 || qs[3] != "Nordic Club" {
 		t.Fatalf("after 12h cooldown expected club query again, got %v", qs)
+	}
+}
+
+func TestOfficialStaleRefreshUsesBoundedTimeoutAndFallsBack(t *testing.T) {
+	fake := &fakeWA1500Searcher{err: wa1500.ErrUpstream}
+	svc, repo, _ := newWA1500TestService(t, fake)
+	ctx := context.Background()
+
+	if _, err := svc.CreateShooter(ctx, repository.Shooter{WAID: "3289", FirstName: "Mike", LastName: "ANDERSON", Country: "Norway", Club: "Local"}); err != nil {
+		t.Fatal(err)
+	}
+	matchID, err := svc.CreateMatch(ctx, repository.Match{
+		Name:     "Club Match",
+		Date:     "2026-06-01",
+		Course:   "150",
+		Referees: []repository.Official{{WAID: "3289"}},
+	})
+	if err != nil {
+		t.Fatalf("create match with stale official on upstream failure: %v", err)
+	}
+	if !fake.hadDeadline {
+		t.Fatal("stale official refresh did not set a bounded context deadline")
+	}
+	if fake.calls() != 1 {
+		t.Fatalf("expected 1 upstream call, got %d", fake.calls())
+	}
+	m, err := repo.GetMatch(ctx, matchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Referees) != 1 || m.Referees[0].Name != "Mike ANDERSON" {
+		t.Fatalf("referees = %+v, want Mike ANDERSON", m.Referees)
 	}
 }
 

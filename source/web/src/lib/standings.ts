@@ -93,12 +93,22 @@ export function standingsGroups(
     (b.x_count ?? 0) - (a.x_count ?? 0);
   const result = categories.flatMap((category): StandingsGroup[] => {
     const rows = standings.filter((s) => s.category === category).sort(byScore);
-    if (rows.some((s) => s.class_group === undefined)) return [{ category, rows }];
-    const classes = [...new Set(rows.map((s) => s.class_group!.value))].sort((a, b) => b - a);
-    return classes.map((value) => {
-      const members = rows.filter((s) => s.class_group!.value === value);
+    const ranked = rows.filter((s) => !s.withdrawn);
+    if (ranked.length === 0 || ranked.some((s) => s.class_group === undefined)) {
+      return [{ category, rows }];
+    }
+    const classes = [...new Set(ranked.map((s) => s.class_group!.value))].sort((a, b) => b - a);
+    const groups = classes.map((value) => {
+      const members = rows.filter((s) => s.class_group?.value === value);
       return { category, classGroup: members[0].class_group!.name, rows: members };
     });
+    const unassignedWithdrawn = rows.filter(
+      (s) => s.withdrawn && (s.class_group === undefined || !classes.includes(s.class_group.value)),
+    );
+    if (unassignedWithdrawn.length > 0) {
+      groups[groups.length - 1].rows.push(...unassignedWithdrawn);
+    }
+    return groups;
   });
   if (categories.length <= 1 && result.every((g) => g.classGroup === undefined)) {
     return [{ category: null, rows: withdrawnLast(standings) }];

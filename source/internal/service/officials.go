@@ -42,13 +42,9 @@ func (s *Service) shooterOfficialName(ctx context.Context, waid string) string {
 	if err != nil {
 		return ""
 	}
-	refreshed, err := s.wa1500.RefreshStale(ctx, sh)
-	if err != nil {
-		return ""
-	}
-	if refreshed {
-		if sh, err = s.repo.FindShooterByWAID(ctx, waid); err != nil {
-			return ""
+	if s.wa1500.RefreshStaleBestEffort(ctx, sh) {
+		if updated, err := s.repo.FindShooterByWAID(ctx, waid); err == nil {
+			sh = updated
 		}
 	}
 	return strings.TrimSpace(sh.FirstName + " " + sh.LastName)

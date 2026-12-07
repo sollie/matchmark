@@ -160,7 +160,7 @@ func (r *WA1500Register) Search(ctx context.Context, query string) ([]wa1500.Sho
 	}
 	results, err := r.searcher.Search(ctx, query)
 	if err != nil {
-		slog.WarnContext(ctx, "wa1500 lookup failed", "error", err)
+		slog.WarnContext(ctx, "wa1500 register search failed", "error", err)
 		return nil, errors.Join(wa1500.ErrUpstream, err)
 	}
 	if results == nil {
@@ -170,20 +170,31 @@ func (r *WA1500Register) Search(ctx context.Context, query string) ([]wa1500.Sho
 	return results, nil
 }
 
+func (r *WA1500Register) findByWAID(ctx context.Context, waid string) (wa1500.Shooter, bool, error) {
+	rows, err := r.searcher.Search(ctx, waid)
+	if err != nil {
+		return wa1500.Shooter{}, false, err
+	}
+	for _, row := range rows {
+		if row.WAID == waid {
+			return row, true, nil
+		}
+	}
+	return wa1500.Shooter{}, false, nil
+}
+
 func (r *WA1500Register) LookupByWAID(ctx context.Context, waid string) (wa1500.Shooter, error) {
 	if r == nil || r.searcher == nil {
 		return wa1500.Shooter{}, wa1500.ErrUpstream
 	}
-	rows, err := r.searcher.Search(ctx, waid)
+	row, ok, err := r.findByWAID(ctx, waid)
 	if err != nil {
 		return wa1500.Shooter{}, errors.Join(wa1500.ErrUpstream, err)
 	}
-	for _, row := range rows {
-		if row.WAID == waid {
-			return row, nil
-		}
+	if !ok {
+		return wa1500.Shooter{}, ErrWAIDNotFound
 	}
-	return wa1500.Shooter{}, ErrWAIDNotFound
+	return row, nil
 }
 
 func (r *WA1500Register) ImportShooter(ctx context.Context, in ShooterImport) (ShooterImportResult, error) {
@@ -279,38 +290,24 @@ func (r *WA1500Register) RefreshShooter(ctx context.Context, sh repository.Shoot
 	return err
 }
 
-func (r *WA1500Register) RefreshStale(ctx context.Context, sh repository.Shooter) (bool, error) {
+func (r *WA1500Register) RefreshStaleBestEffort(ctx context.Context, sh repository.Shooter) bool {
 	if r == nil || r.searcher == nil || sh.WAID == "" || !r.syncedBefore(sh, addEntryRefreshAfter) {
-		return false, nil
-	}
-	return true, r.RefreshShooter(ctx, sh)
-}
-
-func (r *WA1500Register) RefreshStaleBestEffort(ctx context.Context, sh repository.Shooter) {
-	if r == nil || r.searcher == nil || sh.WAID == "" || !r.syncedBefore(sh, addEntryRefreshAfter) {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, addEntryRefreshTimeout)
 	defer cancel()
-	_ = r.RefreshShooter(ctx, sh)
+	return r.RefreshShooter(ctx, sh) == nil
 }
 
 func (r *WA1500Register) refreshShooter(ctx context.Context, sh repository.Shooter) error {
-	rows, err := r.searcher.Search(ctx, sh.WAID)
+	found, ok, err := r.findByWAID(ctx, sh.WAID)
 	if err != nil {
 		return err
 	}
-	var found *wa1500.Shooter
-	for i := range rows {
-		if rows[i].WAID == sh.WAID {
-			found = &rows[i]
-			break
-		}
-	}
-	if found == nil {
+	if !ok {
 		return errNotInRegister
 	}
-	return r.applyRegisterRow(ctx, sh, *found)
+	return r.applyRegisterRow(ctx, sh, found)
 }
 
 func (r *WA1500Register) applyRegisterRow(ctx context.Context, sh repository.Shooter, found wa1500.Shooter) error {
@@ -584,48 +581,41 @@ func (r *WA1500Register) allow() bool {
 	return true
 }
 
-func (r *WA1500Register) inBackoff(id int64) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	until, ok := r.backoff[id]
+func activeExpiry[K comparable](mu *sync.Mutex, m map[K]time.Time, key K, now time.Time) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	until, ok := m[key]
 	if !ok {
 		return false
 	}
-	if !r.now().Before(until) {
-		delete(r.backoff, id)
+	if !now.Before(until) {
+		delete(m, key)
 		return false
 	}
 	return true
+}
+
+func setExpiry[K comparable](mu *sync.Mutex, m *map[K]time.Time, key K, until time.Time) {
+	mu.Lock()
+	defer mu.Unlock()
+	if *m == nil {
+		*m = map[K]time.Time{}
+	}
+	(*m)[key] = until
+}
+
+func (r *WA1500Register) inBackoff(id int64) bool {
+	return activeExpiry(&r.mu, r.backoff, id, r.now())
 }
 
 func (r *WA1500Register) setBackoff(id int64) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.backoff == nil {
-		r.backoff = map[int64]time.Time{}
-	}
-	r.backoff[id] = r.now().Add(shooterRefreshBackoff)
+	setExpiry(&r.mu, &r.backoff, id, r.now().Add(shooterRefreshBackoff))
 }
 
 func (r *WA1500Register) inClubCooldown(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	until, ok := r.clubCooldown[key]
-	if !ok {
-		return false
-	}
-	if !r.now().Before(until) {
-		delete(r.clubCooldown, key)
-		return false
-	}
-	return true
+	return activeExpiry(&r.mu, r.clubCooldown, key, r.now())
 }
 
 func (r *WA1500Register) setClubCooldown(key string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.clubCooldown == nil {
-		r.clubCooldown = map[string]time.Time{}
-	}
-	r.clubCooldown[key] = r.now().Add(clubCooldownDuration)
+	setExpiry(&r.mu, &r.clubCooldown, key, r.now().Add(clubCooldownDuration))
 }

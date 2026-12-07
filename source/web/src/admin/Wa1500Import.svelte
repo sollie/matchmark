@@ -43,10 +43,15 @@
       initialMode,
       multi,
       onSaved: onsaved,
-      onClose: onclose,
+      onClose: close,
       client,
     })),
   );
+
+  function close() {
+    workflow.reset({ query, mode: initialMode });
+    onclose?.();
+  }
 
   let wa1500TabEl = $state<HTMLButtonElement | null>(null);
   let manualTabEl = $state<HTMLButtonElement | null>(null);
@@ -92,7 +97,7 @@
   title={workflow.title}
   autofocus={initialFocus}
   class="w-[min(40rem,calc(100vw-1.5rem))]"
-  {onclose}
+  onclose={close}
 >
   {#if workflow.pendingConflict}
     {@const current = workflow.pendingConflict}
@@ -290,7 +295,7 @@
               {:else}
                 <span></span>
               {/if}
-              <Button variant="secondary" disabled={workflow.busy} onclick={onclose}>Done</Button>
+              <Button variant="secondary" disabled={workflow.busy} onclick={close}>Done</Button>
             </div>
           {/if}
         </div>
@@ -301,7 +306,7 @@
             submitLabel="Save shooter"
             busy={workflow.busy}
             onsubmit={(body) => workflow.saveManual(body)}
-            oncancel={onclose}
+            oncancel={onclose ? close : undefined}
           />
         </div>
       {/if}

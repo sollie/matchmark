@@ -486,3 +486,28 @@ func TestMatchProjectionResultsPDFData(t *testing.T) {
 		t.Fatalf("hidden new shooters = %+v, want empty", hidden.NewShooters)
 	}
 }
+
+func TestMatchProjectionAcceptedEntries(t *testing.T) {
+	accepted := repository.RingCounts{X: 4, Ten: 8}
+	unaccepted := repository.RingCounts{X: 12}
+	entries := []repository.ReportEntry{
+		reportEntry(1, "ALPHA", "1001", "Revolver 1500", false,
+			reportSegment(1, repository.StatusAccepted, accepted),
+			reportSegment(2, repository.StatusAwaitingAcceptance, unaccepted),
+			reportSegment(3, repository.StatusOpen, unaccepted),
+		),
+	}
+	got := NewMatchProjection(repository.Match{ID: 1, Course: "150"}, showAll, entries).AcceptedEntries()
+	if len(got) != 1 || len(got[0].Segments) != 3 {
+		t.Fatalf("accepted entries = %+v", got)
+	}
+	if got[0].Segments[0].Counts != accepted {
+		t.Fatalf("accepted segment counts = %+v, want %+v", got[0].Segments[0].Counts, accepted)
+	}
+	if got[0].Segments[1].Counts != (repository.RingCounts{}) || got[0].Segments[2].Counts != (repository.RingCounts{}) {
+		t.Fatalf("unaccepted segment counts not zeroed: %+v", got[0].Segments)
+	}
+	if entries[0].Segments[1].Counts != unaccepted {
+		t.Fatal("AcceptedEntries mutated input slice")
+	}
+}

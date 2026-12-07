@@ -43,89 +43,78 @@ type ScorecardSummary struct {
 	Scorers     []ScorecardScorer `json:"scorers"`
 }
 
-type exportBranding struct {
+type clubSettings struct {
 	clubName string
 	logo     ClubLogo
 }
 
-type matchExport struct {
+type matchReport struct {
 	match       repository.Match
 	competition repository.Competition
 	course      rulebook.Course
 	entries     []repository.ReportEntry
-	branding    exportBranding
+	club        clubSettings
 }
 
-type competitionExport struct {
+type competitionReport struct {
 	competition repository.Competition
-	matches     []matchExport
+	matches     []matchReport
 	skipped     []repository.Match
 }
 
-func (s *Service) loadExportBranding(ctx context.Context) (exportBranding, error) {
+func (s *Service) loadClubSettings(ctx context.Context) (clubSettings, error) {
 	name, logo, err := s.clubBranding(ctx)
 	if err != nil {
-		return exportBranding{}, err
+		return clubSettings{}, err
 	}
-	return exportBranding{clubName: name, logo: logo}, nil
+	return clubSettings{clubName: name, logo: logo}, nil
 }
 
-func acceptedOnlyEntries(entries []repository.ReportEntry) []repository.ReportEntry {
-	for i := range entries {
-		for j := range entries[i].Segments {
-			if entries[i].Segments[j].Status != repository.StatusAccepted {
-				entries[i].Segments[j].Counts = repository.RingCounts{}
-			}
-		}
-	}
-	return entries
-}
-
-func (s *Service) buildMatchExport(ctx context.Context, match repository.Match, comp repository.Competition, branding exportBranding) (matchExport, error) {
+func (s *Service) buildMatchReport(ctx context.Context, match repository.Match, comp repository.Competition, club clubSettings) (matchReport, error) {
 	course, err := rulebook.CourseByKey(match.Course)
 	if err != nil {
-		return matchExport{}, err
+		return matchReport{}, err
 	}
 	entries, err := s.repo.ReportEntries(ctx, match.ID)
 	if err != nil {
-		return matchExport{}, err
+		return matchReport{}, err
 	}
-	return matchExport{
+	return matchReport{
 		match:       match,
 		competition: comp,
 		course:      course,
-		entries:     acceptedOnlyEntries(entries),
-		branding:    branding,
+		entries:     NewMatchProjection(match, showAll, entries).AcceptedEntries(),
+		club:        club,
 	}, nil
 }
 
-func (s *Service) loadMatchExport(ctx context.Context, matchID int64, finishedOnly bool) (matchExport, error) {
+func (s *Service) loadMatchReport(ctx context.Context, matchID int64, finishedOnly bool) (matchReport, error) {
 	match, err := s.repo.GetMatch(ctx, matchID)
 	if err != nil {
-		return matchExport{}, mapRepoErr(err)
+		return matchReport{}, mapRepoErr(err)
 	}
 	if finishedOnly && MatchStatus(match.Status) != StatusFinished {
-		return matchExport{}, ErrNotFound
+		return matchReport{}, ErrNotFound
 	}
 	comp, err := s.repo.GetCompetition(ctx, match.CompetitionID)
 	if err != nil {
-		return matchExport{}, mapRepoErr(err)
+		return matchReport{}, mapRepoErr(err)
 	}
-	branding, err := s.loadExportBranding(ctx)
+	club, err := s.loadClubSettings(ctx)
 	if err != nil {
-		return matchExport{}, err
+		return matchReport{}, err
 	}
-	return s.buildMatchExport(ctx, match, comp, branding)
+	return s.buildMatchReport(ctx, match, comp, club)
 }
 
-func (s *Service) loadCompetitionExport(ctx context.Context, competitionID int64, include func(repository.Match) bool) (competitionExport, error) {
+func (s *Service) loadCompetitionReport(ctx context.Context, competitionID int64, include func(repository.Match) bool) (competitionReport, error) {
 	comp, err := s.repo.GetCompetition(ctx, competitionID)
 	if err != nil {
-		return competitionExport{}, mapRepoErr(err)
+		return competitionReport{}, mapRepoErr(err)
 	}
 	matches, err := s.repo.ListCompetitionMatches(ctx, competitionID)
 	if err != nil {
-		return competitionExport{}, err
+		return competitionReport{}, err
 	}
 	var selected []repository.Match
 	var skipped []repository.Match
@@ -138,58 +127,58 @@ func (s *Service) loadCompetitionExport(ctx context.Context, competitionID int64
 			selected = append(selected, m)
 		}
 	}
-	out := competitionExport{competition: comp, skipped: skipped}
+	out := competitionReport{competition: comp, skipped: skipped}
 	if len(selected) == 0 {
 		return out, nil
 	}
-	branding, err := s.loadExportBranding(ctx)
+	club, err := s.loadClubSettings(ctx)
 	if err != nil {
-		return competitionExport{}, err
+		return competitionReport{}, err
 	}
-	out.matches = make([]matchExport, 0, len(selected))
+	out.matches = make([]matchReport, 0, len(selected))
 	for _, m := range selected {
-		me, err := s.buildMatchExport(ctx, m, comp, branding)
+		mr, err := s.buildMatchReport(ctx, m, comp, club)
 		if err != nil {
-			return competitionExport{}, err
+			return competitionReport{}, err
 		}
-		out.matches = append(out.matches, me)
+		out.matches = append(out.matches, mr)
 	}
 	return out, nil
 }
 
-func (e matchExport) reportData() report.Data {
-	return report.Data{Match: e.match, Entries: e.entries}
+func (r matchReport) reportData() report.Data {
+	return report.Data{Match: r.match, Entries: r.entries}
 }
 
-func (e matchExport) workbook() (Download, error) {
-	out, err := report.Workbook(e.reportData())
+func (r matchReport) workbook() (Download, error) {
+	out, err := report.Workbook(r.reportData())
 	if err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(e.match.Name, e.match.Date), Data: out}, nil
+	return Download{BaseName: downloadBaseName(r.match.Name, r.match.Date), Data: out}, nil
 }
 
-func (e matchExport) csv() (Download, error) {
-	out, err := report.CSV(e.reportData())
+func (r matchReport) csv() (Download, error) {
+	out, err := report.CSV(r.reportData())
 	if err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(e.match.Name, e.match.Date), Data: out}, nil
+	return Download{BaseName: downloadBaseName(r.match.Name, r.match.Date), Data: out}, nil
 }
 
-func (e matchExport) resultsPDFData(vis repository.Visibility, generated time.Time) (report.ResultsPDFData, error) {
-	return NewMatchProjection(e.match, vis, e.entries).ResultsPDFData(PDFMeta{
-		Competition: e.competition.Name,
-		Range:       e.competition.RangeName,
-		ClubName:    e.branding.clubName,
-		Logo:        e.branding.logo.Data,
-		LogoType:    e.branding.logo.ContentType,
+func (r matchReport) resultsPDFData(vis repository.Visibility, generated time.Time) (report.ResultsPDFData, error) {
+	return NewMatchProjection(r.match, vis, r.entries).ResultsPDFData(PDFMeta{
+		Competition: r.competition.Name,
+		Range:       r.competition.RangeName,
+		ClubName:    r.club.clubName,
+		Logo:        r.club.logo.Data,
+		LogoType:    r.club.logo.ContentType,
 		Generated:   generated,
 	})
 }
 
-func (e matchExport) resultsPDF(vis repository.Visibility, generated time.Time) (Download, error) {
-	data, err := e.resultsPDFData(vis, generated)
+func (r matchReport) resultsPDF(vis repository.Visibility, generated time.Time) (Download, error) {
+	data, err := r.resultsPDFData(vis, generated)
 	if err != nil {
 		return Download{}, err
 	}
@@ -197,26 +186,26 @@ func (e matchExport) resultsPDF(vis repository.Visibility, generated time.Time) 
 	if err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(e.match.Name, e.match.Date) + "-results", Data: pdf}, nil
+	return Download{BaseName: downloadBaseName(r.match.Name, r.match.Date) + "-results", Data: pdf}, nil
 }
 
-func (e matchExport) scorecard(lane int) (report.ScorecardData, error) {
-	for _, entry := range e.entries {
+func (r matchReport) scorecard(lane int) (report.ScorecardData, error) {
+	for _, entry := range r.entries {
 		if entry.Lane == lane && !entry.Withdrawn {
 			return report.ScorecardData{
-				Match:    e.match,
+				Match:    r.match,
 				Entry:    entry,
-				Course:   e.course,
-				ClubName: e.branding.clubName,
-				Logo:     e.branding.logo.Data,
+				Course:   r.course,
+				ClubName: r.club.clubName,
+				Logo:     r.club.logo.Data,
 			}, nil
 		}
 	}
 	return report.ScorecardData{}, ErrNotFound
 }
 
-func (e matchExport) scorecardSummary(lane int) (ScorecardSummary, error) {
-	card, err := e.scorecard(lane)
+func (r matchReport) scorecardSummary(lane int) (ScorecardSummary, error) {
+	card, err := r.scorecard(lane)
 	if err != nil {
 		return ScorecardSummary{}, err
 	}
@@ -245,8 +234,8 @@ func (e matchExport) scorecardSummary(lane int) (ScorecardSummary, error) {
 	return summary, nil
 }
 
-func (e matchExport) scorecardPNG(lane int) (Download, error) {
-	card, err := e.scorecard(lane)
+func (r matchReport) scorecardPNG(lane int) (Download, error) {
+	card, err := r.scorecard(lane)
 	if err != nil {
 		return Download{}, err
 	}
@@ -254,45 +243,45 @@ func (e matchExport) scorecardPNG(lane int) (Download, error) {
 	if err != nil {
 		return Download{}, err
 	}
-	base := fmt.Sprintf("%s-lane-%d", downloadBaseName(e.match.Name, e.match.Date), lane)
+	base := fmt.Sprintf("%s-lane-%d", downloadBaseName(r.match.Name, r.match.Date), lane)
 	return Download{BaseName: base, Data: png}, nil
 }
 
-func (ce competitionExport) resultsPDF(generated time.Time) (Download, error) {
-	if len(ce.matches) == 0 {
+func (cr competitionReport) resultsPDF(generated time.Time) (Download, error) {
+	if len(cr.matches) == 0 {
 		return Download{}, ErrNothingToReport
 	}
-	sections := make([]report.ResultsPDFData, 0, len(ce.matches))
-	for _, m := range ce.matches {
+	sections := make([]report.ResultsPDFData, 0, len(cr.matches))
+	for _, m := range cr.matches {
 		data, err := m.resultsPDFData(showAll, generated)
 		if err != nil {
 			return Download{}, err
 		}
 		sections = append(sections, data)
 	}
-	pdf, err := report.CompetitionResultsPDF(ce.competition.Name, sections)
+	pdf, err := report.CompetitionResultsPDF(cr.competition.Name, sections)
 	if err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(ce.competition.Name, ce.competition.StartDate) + "-results", Data: pdf}, nil
+	return Download{BaseName: downloadBaseName(cr.competition.Name, cr.competition.StartDate) + "-results", Data: pdf}, nil
 }
 
-func (ce competitionExport) workbook1500() (Download, error) {
+func (cr competitionReport) workbook1500() (Download, error) {
 	var entries []repository.ReportEntry
-	for _, m := range ce.matches {
+	for _, m := range cr.matches {
 		entries = append(entries, m.entries...)
 	}
 	if len(entries) == 0 {
 		return Download{}, ErrNothingToReport
 	}
-	out, err := report.CombinedWorkbook(ce.competition, entries)
+	out, err := report.CombinedWorkbook(cr.competition, entries)
 	if err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(ce.competition.Name, ce.competition.StartDate) + "-1500", Data: out}, nil
+	return Download{BaseName: downloadBaseName(cr.competition.Name, cr.competition.StartDate) + "-1500", Data: out}, nil
 }
 
-func (ce competitionExport) zipArchive(format string, generated time.Time) (Download, error) {
+func (cr competitionReport) zipArchive(format string, generated time.Time) (Download, error) {
 	exts, err := zipFormatExts(format)
 	if err != nil {
 		return Download{}, err
@@ -300,7 +289,7 @@ func (ce competitionExport) zipArchive(format string, generated time.Time) (Down
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	used := map[string]bool{}
-	for _, m := range ce.matches {
+	for _, m := range cr.matches {
 		base := uniqueName(used, downloadBaseName(m.match.Name, m.match.Date)+"-"+m.match.Course, m.match.ID)
 		for _, ext := range exts {
 			var file Download
@@ -322,8 +311,8 @@ func (ce competitionExport) zipArchive(format string, generated time.Time) (Down
 			}
 		}
 	}
-	if format == FormatAll && len(ce.matches) > 0 {
-		pdf, err := ce.resultsPDF(generated)
+	if format == FormatAll && len(cr.matches) > 0 {
+		pdf, err := cr.resultsPDF(generated)
 		if err != nil {
 			return Download{}, err
 		}
@@ -331,9 +320,9 @@ func (ce competitionExport) zipArchive(format string, generated time.Time) (Down
 			return Download{}, err
 		}
 	}
-	if len(ce.skipped) > 0 {
-		lines := make([]string, len(ce.skipped))
-		for i, m := range ce.skipped {
+	if len(cr.skipped) > 0 {
+		lines := make([]string, len(cr.skipped))
+		for i, m := range cr.skipped {
 			lines[i] = fmt.Sprintf("%s (%s, course %s): %s", m.Name, m.Date, m.Course, m.Status)
 		}
 		list := "Matches skipped because they are not finished:\n" + strings.Join(lines, "\n") + "\n"
@@ -344,7 +333,7 @@ func (ce competitionExport) zipArchive(format string, generated time.Time) (Down
 	if err := zw.Close(); err != nil {
 		return Download{}, err
 	}
-	return Download{BaseName: downloadBaseName(ce.competition.Name, ce.competition.StartDate) + "-" + format, Data: buf.Bytes()}, nil
+	return Download{BaseName: downloadBaseName(cr.competition.Name, cr.competition.StartDate) + "-" + format, Data: buf.Bytes()}, nil
 }
 
 func zipFormatExts(format string) ([]string, error) {
@@ -401,7 +390,7 @@ func downloadBaseName(name, date string) string {
 }
 
 func (s *Service) ResultsWorkbook(ctx context.Context, matchID int64) (Download, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, false)
+	snap, err := s.loadMatchReport(ctx, matchID, false)
 	if err != nil {
 		return Download{}, err
 	}
@@ -414,7 +403,7 @@ func (s *Service) ResultsWorkbook(ctx context.Context, matchID int64) (Download,
 }
 
 func (s *Service) ResultsCSV(ctx context.Context, matchID int64) (Download, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, false)
+	snap, err := s.loadMatchReport(ctx, matchID, false)
 	if err != nil {
 		return Download{}, err
 	}
@@ -427,7 +416,7 @@ func (s *Service) ResultsCSV(ctx context.Context, matchID int64) (Download, erro
 }
 
 func (s *Service) PublicResultsPDF(ctx context.Context, matchID int64) (Download, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, true)
+	snap, err := s.loadMatchReport(ctx, matchID, true)
 	if err != nil {
 		return Download{}, err
 	}
@@ -439,7 +428,7 @@ func (s *Service) PublicResultsPDF(ctx context.Context, matchID int64) (Download
 }
 
 func (s *Service) AdminResultsPDF(ctx context.Context, matchID int64) (Download, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, false)
+	snap, err := s.loadMatchReport(ctx, matchID, false)
 	if err != nil {
 		return Download{}, err
 	}
@@ -452,7 +441,7 @@ func (s *Service) AdminResultsPDF(ctx context.Context, matchID int64) (Download,
 }
 
 func (s *Service) ScorecardSummary(ctx context.Context, matchID int64, lane int) (ScorecardSummary, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, true)
+	snap, err := s.loadMatchReport(ctx, matchID, true)
 	if err != nil {
 		return ScorecardSummary{}, err
 	}
@@ -460,7 +449,7 @@ func (s *Service) ScorecardSummary(ctx context.Context, matchID int64, lane int)
 }
 
 func (s *Service) ScorecardPNG(ctx context.Context, matchID int64, lane int) (Download, error) {
-	snap, err := s.loadMatchExport(ctx, matchID, true)
+	snap, err := s.loadMatchReport(ctx, matchID, true)
 	if err != nil {
 		return Download{}, err
 	}
@@ -468,11 +457,11 @@ func (s *Service) ScorecardPNG(ctx context.Context, matchID int64, lane int) (Do
 }
 
 func (s *Service) CompetitionResultsPDF(ctx context.Context, competitionID int64) (Download, error) {
-	ce, err := s.loadCompetitionExport(ctx, competitionID, nil)
+	cr, err := s.loadCompetitionReport(ctx, competitionID, nil)
 	if err != nil {
 		return Download{}, err
 	}
-	file, err := ce.resultsPDF(time.Now())
+	file, err := cr.resultsPDF(time.Now())
 	if err != nil {
 		return Download{}, err
 	}
@@ -484,11 +473,11 @@ func (s *Service) CompetitionDownload(ctx context.Context, competitionID int64, 
 	if _, err := zipFormatExts(format); err != nil {
 		return Download{}, err
 	}
-	ce, err := s.loadCompetitionExport(ctx, competitionID, nil)
+	cr, err := s.loadCompetitionReport(ctx, competitionID, nil)
 	if err != nil {
 		return Download{}, err
 	}
-	file, err := ce.zipArchive(format, time.Now())
+	file, err := cr.zipArchive(format, time.Now())
 	if err != nil {
 		return Download{}, err
 	}
@@ -497,13 +486,13 @@ func (s *Service) CompetitionDownload(ctx context.Context, competitionID int64, 
 }
 
 func (s *Service) CompetitionWorkbook1500(ctx context.Context, competitionID int64) (Download, error) {
-	ce, err := s.loadCompetitionExport(ctx, competitionID, func(m repository.Match) bool {
+	cr, err := s.loadCompetitionReport(ctx, competitionID, func(m repository.Match) bool {
 		return rulebook.Is1500(m.Course)
 	})
 	if err != nil {
 		return Download{}, err
 	}
-	file, err := ce.workbook1500()
+	file, err := cr.workbook1500()
 	if err != nil {
 		return Download{}, err
 	}
