@@ -24,12 +24,17 @@ function setup(
     if (call.path === "/api/shooters") return { body: { shooters: [shooter] } };
     return undefined;
   });
-  const streams: { options: StreamOptions; close: ReturnType<typeof vi.fn> }[] = [];
+  const streams: {
+    options: StreamOptions;
+    close: ReturnType<typeof vi.fn>;
+    reconnect: ReturnType<typeof vi.fn>;
+  }[] = [];
   const deps: MatchPageDeps = {
     openStream: (options) => {
       const close = vi.fn();
-      streams.push({ options, close });
-      return { close };
+      const reconnect = vi.fn();
+      streams.push({ options, close, reconnect });
+      return { close, reconnect };
     },
     navigate: vi.fn(),
   };

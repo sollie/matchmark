@@ -520,4 +520,21 @@ describe("Scorer", () => {
     await screen.findByText("Open a pairing link from the admin to score a lane.");
     expect(dispatchUnload()).toBe(false);
   });
+
+  it("shows a Reconnect now button when stale and reconnects immediately when clicked", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    expect(screen.queryByRole("button", { name: "Reconnect now" })).toBeNull();
+    server.respondStatus = 502;
+    server.streams[0].end();
+    const reconnectButton = await screen.findByRole("button", { name: "Reconnect now" });
+    server.respondStatus = undefined;
+    await user.click(reconnectButton);
+
+    await waitFor(() => expect(server.streams.length).toBe(2));
+    server.streams[1].send("snapshot", session([false]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reconnect now" })).toBeNull());
+  });
 });

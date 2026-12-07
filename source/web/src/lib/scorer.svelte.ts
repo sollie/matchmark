@@ -167,6 +167,7 @@ export class ScorerSession {
   );
 
   #deps: ScorerDeps;
+  #stream: StreamHandle | null = null;
 
   constructor(deps: ScorerDeps = browserScorerDeps) {
     this.#deps = deps;
@@ -200,6 +201,10 @@ export class ScorerSession {
 
   reconnect() {
     this.loadError = "";
+    if (this.#stream && this.connection !== "ended") {
+      this.#stream.reconnect();
+      return;
+    }
     this.connectAttempt++;
   }
 
@@ -222,8 +227,10 @@ export class ScorerSession {
         if (next === "ended" && !disposed) void this.load();
       },
     });
+    this.#stream = stream;
     return () => {
       disposed = true;
+      if (this.#stream === stream) this.#stream = null;
       stream.close();
     };
   }

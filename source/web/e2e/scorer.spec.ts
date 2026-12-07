@@ -505,4 +505,30 @@ test.describe("pairing and scorer device", () => {
     expect(summaryHeight).toBeGreaterThan(0);
     expect(scrollPaddingBottom).toBeGreaterThanOrEqual(summaryHeight);
   });
+
+  test("the scorer shows Reconnect now when the stream is stale and recovers on click", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const pairing = await createPairing(admin, match.id, 1);
+    const scorer = await openDevice(pairing.token);
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+    await expect(scorer.getByText("Paired", { exact: true })).toBeVisible();
+
+    await scorer.route("**/api/scorer/stream", (route) =>
+      route.fulfill({ status: 503, headers: { "Retry-After": "60" } }),
+    );
+    await scorer.evaluate(() => window.dispatchEvent(new Event("online")));
+
+    await expect(scorer.getByText("Reconnecting…", { exact: true })).toBeVisible();
+    const reconnectButton = scorer.getByRole("button", { name: "Reconnect now" });
+    await expect(reconnectButton).toBeVisible();
+
+    await scorer.unroute("**/api/scorer/stream");
+    await reconnectButton.click();
+
+    await expect(scorer.getByText("Paired", { exact: true })).toBeVisible();
+    await expect(reconnectButton).toHaveCount(0);
+  });
 });

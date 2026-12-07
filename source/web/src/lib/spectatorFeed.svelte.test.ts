@@ -18,14 +18,19 @@ function setup(matches = [match(7)]) {
   const calls = stubFetch((call: Call) =>
     call.path === "/api/spectator/matches" ? { body: { matches } } : undefined,
   );
-  const streams: { options: StreamOptions; close: ReturnType<typeof vi.fn> }[] = [];
+  const streams: {
+    options: StreamOptions;
+    close: ReturnType<typeof vi.fn>;
+    reconnect: ReturnType<typeof vi.fn>;
+  }[] = [];
   const screen = new ScreenControl();
   screen.registration = null;
   const deps: SpectatorFeedDeps = {
     openStream: (options) => {
       const close = vi.fn();
-      streams.push({ options, close });
-      return { close };
+      const reconnect = vi.fn();
+      streams.push({ options, close, reconnect });
+      return { close, reconnect };
     },
     screenControl: screen,
   };

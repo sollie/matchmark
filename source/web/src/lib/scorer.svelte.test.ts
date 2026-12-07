@@ -48,14 +48,19 @@ function setup(token: string | null = "tok") {
     lock: vi.fn(async () => ok),
     respond: vi.fn(async () => ok),
   };
-  const streams: { options: StreamOptions; close: ReturnType<typeof vi.fn> }[] = [];
+  const streams: {
+    options: StreamOptions;
+    close: ReturnType<typeof vi.fn>;
+    reconnect: ReturnType<typeof vi.fn>;
+  }[] = [];
   const deps: ScorerDeps = {
     api,
     pairing: { load: () => token, forget: vi.fn() },
     openStream: (options) => {
       const close = vi.fn();
-      streams.push({ options, close });
-      return { close };
+      const reconnect = vi.fn();
+      streams.push({ options, close, reconnect });
+      return { close, reconnect };
     },
     navigate: vi.fn(),
   };
@@ -227,5 +232,20 @@ describe("device token and live updates", () => {
     stop();
     streams[0].options.onState?.("ended");
     expect(api.load).not.toHaveBeenCalled();
+  });
+
+  it("triggers stream.reconnect() when active and falls back to connectAttempt when ended", () => {
+    const { scorer, streams } = setup();
+    scorer.start();
+    streams[0].options.onState?.("stale");
+    const attemptsBefore = scorer.connectAttempt;
+    scorer.reconnect();
+    expect(streams[0].reconnect).toHaveBeenCalledTimes(1);
+    expect(scorer.connectAttempt).toBe(attemptsBefore);
+
+    streams[0].options.onState?.("ended");
+    scorer.reconnect();
+    expect(streams[0].reconnect).toHaveBeenCalledTimes(1);
+    expect(scorer.connectAttempt).toBe(attemptsBefore + 1);
   });
 });

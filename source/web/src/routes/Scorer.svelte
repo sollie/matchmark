@@ -70,6 +70,17 @@
     class="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4"
   >
     <div class="sr-only" aria-live="polite">{scorer.announcement}</div>
+    {#if scorer.token && scorer.connection === "stale"}
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-fg bg-warning-bg p-3 text-warning-fg"
+        role="status"
+      >
+        <p class="m-0 font-semibold">Connection lost. Reconnecting…</p>
+        <Button variant="secondary" size="sm" onclick={() => scorer.reconnect()}>
+          Reconnect now
+        </Button>
+      </div>
+    {/if}
     {#if !scorer.token}
       <h1 class="m-0 text-xl">Scorer</h1>
       <EmptyState
@@ -398,9 +409,6 @@
         {/if}
       {/if}
 
-      {#if scorer.connection === "stale"}
-        <p class="m-0 text-muted">Connection lost. Reconnecting…</p>
-      {/if}
       <div class="pt-2">
         <Button variant="ghost" size="sm" onclick={() => (confirmingUnpair = true)}>
           Unpair device

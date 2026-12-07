@@ -26,7 +26,18 @@ function fakeServer() {
   const conns: Conn[] = [];
   const statuses: number[] = [];
   const retryAfter: string[] = [];
+  let hangNext = 0;
+  let calls = 0;
   const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) => {
+    calls++;
+    if (hangNext > 0) {
+      hangNext--;
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      });
+    }
     const status = statuses.shift() ?? 200;
     if (status !== 200) {
       const headers: Record<string, string> = {};
@@ -54,7 +65,18 @@ function fakeServer() {
       new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
     );
   }) as typeof fetch;
-  return { conns, statuses, retryAfter, fetchFn };
+  return {
+    conns,
+    statuses,
+    retryAfter,
+    fetchFn,
+    hang(count = 1) {
+      hangNext += count;
+    },
+    get calls() {
+      return calls;
+    },
+  };
 }
 
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
@@ -207,8 +229,134 @@ describe("openStream", () => {
     const { handle, states } = open(server);
     await tick();
     handle.close();
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    window.dispatchEvent(new Event("focus"));
     await tick(120000);
     expect(server.conns).toHaveLength(1);
     expect(states.at(-1)).toBe("ended");
+  });
+
+  it("defaults to 500ms initial backoff, 8s cap, and 35s stale timeout", async () => {
+    const server = fakeServer();
+    server.statuses.push(200, 502, 502, 502, 502, 502);
+    const { states } = open(server);
+    await tick();
+    await tick(34999);
+    expect(states.at(-1)).toBe("live");
+    await tick(1);
+    expect(states.at(-1)).toBe("stale");
+    for (const delay of [500, 1000, 2000, 4000, 8000, 8000]) {
+      const before = server.calls;
+      await tick(delay - 1);
+      expect(server.calls).toBe(before);
+      await tick(1);
+      expect(server.calls).toBe(before + 1);
+    }
+    expect(server.conns).toHaveLength(2);
+    expect(states.at(-1)).toBe("live");
+  });
+
+  it("aborts hung connect attempts after 10s without cutting off live streams early", async () => {
+    const server = fakeServer();
+    server.hang(1);
+    const { states } = open(server);
+    await tick(9999);
+    expect(states).toEqual(["connecting"]);
+    await tick(1);
+    expect(states.at(-1)).toBe("stale");
+    await tick(500);
+    expect(server.conns).toHaveLength(1);
+    expect(states.at(-1)).toBe("live");
+    await tick(15000);
+    expect(server.conns).toHaveLength(1);
+    expect(states.at(-1)).toBe("live");
+  });
+
+  it("reconnects immediately and resets backoff on online", async () => {
+    const server = fakeServer();
+    server.statuses.push(502, 502, 502);
+    const { states } = open(server);
+    await tick();
+    await tick(500);
+    await tick(1000);
+    expect(server.calls).toBe(3);
+    expect(states.at(-1)).toBe("stale");
+    window.dispatchEvent(new Event("online"));
+    await tick();
+    expect(server.conns).toHaveLength(1);
+    expect(states.at(-1)).toBe("live");
+    server.conns[0].end();
+    await tick();
+    await tick(499);
+    expect(server.conns).toHaveLength(1);
+    await tick(1);
+    expect(server.conns).toHaveLength(2);
+  });
+
+  it("reconnects immediately and resets backoff on pageshow from bfcache only", async () => {
+    const server = fakeServer();
+    server.statuses.push(502, 502);
+    open(server);
+    await tick();
+    await tick(500);
+    expect(server.calls).toBe(2);
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+    await tick();
+    expect(server.calls).toBe(2);
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await tick();
+    expect(server.conns).toHaveLength(1);
+    server.conns[0].end();
+    await tick(500);
+    expect(server.conns).toHaveLength(2);
+  });
+
+  it("reconnects on focus when stale, paused, or silent over 15s, but keeps recently active streams", async () => {
+    const server = fakeServer();
+    open(server);
+    await tick();
+    await tick(10000);
+    server.conns[0].push(": heartbeat\n\n");
+    await tick(15000);
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    expect(server.conns).toHaveLength(1);
+
+    await tick(1);
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    expect(server.conns).toHaveLength(2);
+
+    server.statuses.push(502);
+    server.conns[1].end();
+    await tick(500);
+    expect(server.conns).toHaveLength(2);
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    expect(server.conns).toHaveLength(3);
+
+    setHidden(true);
+    await tick();
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    expect(server.conns).toHaveLength(4);
+  });
+
+  it("forces immediate reconnect and resets backoff via handle.reconnect()", async () => {
+    const server = fakeServer();
+    server.statuses.push(503);
+    server.retryAfter.push("60");
+    const { handle, states } = open(server);
+    await tick();
+    expect(states.at(-1)).toBe("stale");
+    handle.reconnect();
+    await tick();
+    expect(server.conns).toHaveLength(1);
+    expect(states.at(-1)).toBe("live");
+    server.conns[0].end();
+    await tick(500);
+    expect(server.conns).toHaveLength(2);
   });
 });

@@ -8,14 +8,16 @@ export type StreamOptions = {
   terminalEvents?: string[];
   backoff?: { initialMs: number; maxMs: number };
   staleAfterMs?: number;
+  connectTimeoutMs?: number;
   fetch?: typeof fetch;
   random?: () => number;
 };
 
-export type StreamHandle = { close: () => void };
+export type StreamHandle = { close: () => void; reconnect: () => void };
 
 const terminalStatuses = new Set([401, 403, 404, 409, 410]);
 const stableAfterMs = 5000;
+const focusStaleAfterMs = 15000;
 
 export function createSseParser(emit: (event: string, data: string) => void) {
   let buffer = "";
@@ -53,14 +55,16 @@ export function createSseParser(emit: (event: string, data: string) => void) {
 }
 
 export function openStream(opts: StreamOptions): StreamHandle {
-  const backoff = opts.backoff ?? { initialMs: 1000, maxMs: 30000 };
-  const staleAfterMs = opts.staleAfterMs ?? 60000;
+  const backoff = opts.backoff ?? { initialMs: 500, maxMs: 8000 };
+  const staleAfterMs = opts.staleAfterMs ?? 35000;
+  const connectTimeoutMs = opts.connectTimeoutMs ?? 10000;
   const random = opts.random ?? Math.random;
   const terminal = new Set(["revoked", ...(opts.terminalEvents ?? [])]);
 
   let state: StreamState | null = null;
   let closed = false;
   let failures = 0;
+  let lastActivityAt = 0;
   let controller: AbortController | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let staleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,9 +75,9 @@ export function openStream(opts: StreamOptions): StreamHandle {
     opts.onState?.(next);
   }
 
-  function armStale() {
+  function armTimeout(ms: number) {
     clearTimeout(staleTimer);
-    staleTimer = setTimeout(() => controller?.abort(), staleAfterMs);
+    staleTimer = setTimeout(() => controller?.abort(), ms);
   }
 
   function stop(next: StreamState) {
@@ -98,12 +102,22 @@ export function openStream(opts: StreamOptions): StreamHandle {
     scheduleRetry(retryAfterMs);
   }
 
+  function reconnectNow() {
+    if (closed || state === "ended" || document.hidden) return;
+    clearTimeout(retryTimer);
+    clearTimeout(staleTimer);
+    controller?.abort();
+    controller = null;
+    failures = 0;
+    void connect();
+  }
+
   async function connect() {
     if (closed || document.hidden) return;
     const own = new AbortController();
     controller = own;
     if (state !== "stale") setState("connecting");
-    armStale();
+    armTimeout(connectTimeoutMs);
     let ended = false;
     let retryAfterMs = 0;
     let liveSince = 0;
@@ -124,6 +138,8 @@ export function openStream(opts: StreamOptions): StreamHandle {
       }
       if (!response.ok || !response.body) throw new Error(`stream status ${response.status}`);
       liveSince = Date.now();
+      lastActivityAt = liveSince;
+      armTimeout(staleAfterMs);
       setState("live");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -139,7 +155,8 @@ export function openStream(opts: StreamOptions): StreamHandle {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        armStale();
+        lastActivityAt = Date.now();
+        armTimeout(staleAfterMs);
         parser.push(decoder.decode(value, { stream: true }));
         if (ended) return;
       }
@@ -162,7 +179,29 @@ export function openStream(opts: StreamOptions): StreamHandle {
     }
   }
 
+  function onOnline() {
+    reconnectNow();
+  }
+
+  function onPageShow(event: PageTransitionEvent) {
+    if (event.persisted) reconnectNow();
+  }
+
+  function onFocus() {
+    if (closed || state === "ended" || document.hidden) return;
+    if (
+      state === "stale" ||
+      state === "paused" ||
+      (state === "live" && Date.now() - lastActivityAt > focusStaleAfterMs)
+    ) {
+      reconnectNow();
+    }
+  }
+
   document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("online", onOnline);
+  window.addEventListener("pageshow", onPageShow);
+  window.addEventListener("focus", onFocus);
   if (document.hidden) setState("paused");
   else void connect();
 
@@ -170,7 +209,13 @@ export function openStream(opts: StreamOptions): StreamHandle {
     close() {
       closed = true;
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("focus", onFocus);
       stop("ended");
+    },
+    reconnect() {
+      reconnectNow();
     },
   };
 }
