@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   ScorerSession,
+  httpScorerApi,
   type Outcome,
   type ScorerApi,
   type ScorerDeps,
   type Session,
 } from "./scorer.svelte";
+import { stubFetch } from "../test/fetch";
 import type { StreamOptions } from "./sse";
 
 const zero = { x: 0, 10: 0, 9: 0, 8: 0, 7: 0, 0: 0, miss: 0 };
@@ -142,7 +144,9 @@ describe("validation", () => {
 
 describe("save, lock and respond", () => {
   it("marks counts saved and locks the segment", async () => {
-    const { scorer, api } = setup();
+    const { scorer, api, streams } = setup();
+    scorer.start();
+    streams[0].options.onState?.("live");
     scorer.apply(snapshot());
     scorer.setCount("x", 30);
     await scorer.save();
@@ -223,6 +227,138 @@ describe("save, lock and respond", () => {
       }
     }
   });
+
+  it("resets busy, keeps unsaved counts, shows a retryable error, and kicks stale SSE on network error or timeout", async () => {
+    const failures = [
+      new TypeError("Failed to fetch"),
+      new DOMException("signal timed out", "TimeoutError"),
+    ];
+    for (const err of failures) {
+      const saveCase = setup();
+      saveCase.scorer.start();
+      saveCase.scorer.apply(snapshot());
+      saveCase.scorer.setCount("x", 12);
+      saveCase.streams[0].options.onState?.("stale");
+      vi.mocked(saveCase.api.save).mockRejectedValueOnce(err);
+      await saveCase.scorer.save();
+      expect(saveCase.scorer.busy).toBe(false);
+      expect(saveCase.scorer.error).toBe(
+        "Could not reach the server. Check your connection and try again.",
+      );
+      expect(saveCase.scorer.counts.x).toBe(12);
+      expect(saveCase.scorer.unsaved).toBe(true);
+      expect(saveCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+
+      const lockCase = setup();
+      lockCase.scorer.start();
+      lockCase.scorer.apply(snapshot({}, { x: 30 }));
+      lockCase.streams[0].options.onState?.("stale");
+      vi.mocked(lockCase.api.lock).mockRejectedValueOnce(err);
+      await lockCase.scorer.lock();
+      expect(lockCase.scorer.busy).toBe(false);
+      expect(lockCase.scorer.error).toBe(
+        "Could not reach the server. Check your connection and try again.",
+      );
+      expect(lockCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+
+      for (const action of ["accept", "dispute"] as const) {
+        const respondCase = setup();
+        respondCase.scorer.start();
+        respondCase.scorer.apply(
+          snapshot({
+            phase: "needs_acceptance",
+            acceptance: { ...zero, segment_number: 1, total: 0, scorer_name: "A" },
+          }),
+        );
+        respondCase.scorer.startReview();
+        if (action === "dispute") respondCase.scorer.askDispute();
+        respondCase.streams[0].options.onState?.("stale");
+        vi.mocked(respondCase.api.respond).mockRejectedValueOnce(err);
+        await respondCase.scorer.respond(action);
+        expect(respondCase.scorer.busy).toBe(false);
+        expect(respondCase.scorer.confirmingDispute).toBe(false);
+        expect(respondCase.scorer.reviewing).toBe(true);
+        expect(respondCase.scorer.error).toBe(
+          "Could not reach the server. Check your connection and try again.",
+        );
+        expect(respondCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it("does not kick SSE reconnect on write network error when the stream is live", async () => {
+    const { scorer, api, streams } = setup();
+    scorer.start();
+    scorer.apply(snapshot());
+    streams[0].options.onState?.("live");
+    vi.mocked(api.save).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await scorer.save();
+    expect(scorer.busy).toBe(false);
+    expect(scorer.error).toBe("Could not reach the server. Check your connection and try again.");
+    expect(streams[0].reconnect).not.toHaveBeenCalled();
+  });
+
+  it("refreshes via load and kicks SSE reconnect after a successful write when SSE is not live", async () => {
+    for (const state of ["connecting", "stale", "paused"] as const) {
+      const saveCase = setup();
+      saveCase.scorer.start();
+      saveCase.scorer.apply(snapshot());
+      saveCase.scorer.setCount("x", 30);
+      saveCase.streams[0].options.onState?.(state);
+      await saveCase.scorer.save();
+      expect(saveCase.api.load).toHaveBeenCalledWith("tok");
+      expect(saveCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+
+      const lockCase = setup();
+      lockCase.scorer.start();
+      lockCase.scorer.apply(snapshot({}, { x: 30 }));
+      lockCase.streams[0].options.onState?.(state);
+      vi.mocked(lockCase.api.load).mockResolvedValueOnce({
+        ...ok,
+        session: snapshot({ phase: "waiting" }, { x: 30, status: "locked" }),
+      });
+      await lockCase.scorer.lock();
+      await vi.waitFor(() => expect(lockCase.scorer.session?.phase).toBe("waiting"));
+      expect(lockCase.api.load).toHaveBeenCalledWith("tok");
+      expect(lockCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+
+      for (const action of ["accept", "dispute"] as const) {
+        const respondCase = setup();
+        respondCase.scorer.start();
+        respondCase.scorer.apply(
+          snapshot({
+            phase: "needs_acceptance",
+            acceptance: { ...zero, segment_number: 1, total: 0, scorer_name: "A" },
+          }),
+        );
+        respondCase.scorer.startReview();
+        respondCase.streams[0].options.onState?.(state);
+        await respondCase.scorer.respond(action);
+        expect(respondCase.api.load).toHaveBeenCalledWith("tok");
+        expect(respondCase.streams[0].reconnect).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it("does not call load or kick SSE reconnect after a successful write when SSE is live", async () => {
+    const { scorer, api, streams } = setup();
+    scorer.start();
+    scorer.apply(snapshot());
+    streams[0].options.onState?.("live");
+    scorer.setCount("x", 30);
+    await scorer.save();
+    await scorer.lock();
+    scorer.apply(
+      snapshot({
+        phase: "needs_acceptance",
+        acceptance: { ...zero, segment_number: 1, total: 0, scorer_name: "A" },
+      }),
+    );
+    scorer.startReview();
+    await scorer.respond("accept");
+    expect(api.load).not.toHaveBeenCalled();
+    expect(streams[0].reconnect).not.toHaveBeenCalled();
+  });
 });
 
 describe("device token and live updates", () => {
@@ -260,6 +396,17 @@ describe("device token and live updates", () => {
     vi.mocked(api.load).mockResolvedValueOnce(failed(500));
     await scorer.load();
     expect(scorer.loadError).toBe("Request failed (500)");
+    expect(scorer.token).toBe("tok");
+    expect(scorer.revoked).toBe(false);
+  });
+
+  it("handles network errors and timeouts in load without rejecting", async () => {
+    const { scorer, api } = setup();
+    vi.mocked(api.load).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await scorer.load();
+    expect(scorer.loadError).toBe(
+      "Could not reach the server. Check your connection and try again.",
+    );
     expect(scorer.token).toBe("tok");
     expect(scorer.revoked).toBe(false);
   });
@@ -308,5 +455,38 @@ describe("device token and live updates", () => {
     scorer.reconnect();
     expect(streams[0].reconnect).toHaveBeenCalledTimes(1);
     expect(scorer.connectAttempt).toBe(attemptsBefore + 1);
+  });
+});
+
+describe("httpScorerApi timeouts", () => {
+  it("applies a 10-second AbortSignal.timeout to every scorer API call", async () => {
+    const calls = stubFetch(() => ({ status: 200, body: {} }));
+    const controllers: AbortController[] = [];
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      return controller.signal;
+    });
+
+    try {
+      await httpScorerApi.load("tok");
+      await httpScorerApi.save("tok", 1, zero);
+      await httpScorerApi.lock("tok", 1);
+      await httpScorerApi.respond("tok", 1, "accept");
+      await httpScorerApi.respond("tok", 1, "dispute");
+
+      expect(timeoutSpy).toHaveBeenCalledTimes(5);
+      for (const call of timeoutSpy.mock.calls) {
+        expect(call[0]).toBe(10000);
+      }
+      expect(calls).toHaveLength(5);
+      for (let i = 0; i < calls.length; i++) {
+        expect(calls[i].signal.aborted).toBe(false);
+        controllers[i].abort(new DOMException("signal timed out", "TimeoutError"));
+        expect(calls[i].signal.aborted).toBe(true);
+      }
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 });

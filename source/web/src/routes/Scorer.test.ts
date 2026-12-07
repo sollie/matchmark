@@ -574,4 +574,34 @@ describe("Scorer", () => {
     server.streams[1].send("snapshot", session([false]));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Reconnect now" })).toBeNull());
   });
+
+  it("recovers from a network failure on save, keeps unsaved counts, and allows retry", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    let failNext = true;
+    calls = stubFetch((c) => {
+      if (c.method === "PUT" && failNext) {
+        failNext = false;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return undefined;
+    });
+    await open(server);
+
+    await user.clear(screen.getByLabelText("10 count"));
+    await user.type(screen.getByLabelText("10 count"), "30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not reach the server. Check your connection and try again.",
+        expect.anything(),
+      ),
+    );
+    expect(screen.getByLabelText("10 count")).toHaveProperty("value", "30");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
+  });
 });
