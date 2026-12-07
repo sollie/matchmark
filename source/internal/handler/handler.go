@@ -15,7 +15,6 @@ type Handler struct {
 	repo         *repository.Repository
 	auth         *service.Auth
 	audit        *service.Audit
-	wa1500       *service.WA1500Lookup
 	secureCookie bool
 	servingTLS   bool
 	backupDir    string

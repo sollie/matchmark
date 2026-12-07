@@ -233,6 +233,10 @@ _Avoid_: Poll, refresh, push notification
 The module that every state-changing operation reports to. Given one change (action, target, affected match, and any stages beyond open whose Score log lines must be re-emitted), it writes the Audit log entry, re-emits the Score log lines, then publishes a Live update, in that fixed order. Failures in these steps are logged and never fail the request. Replication stays with the operation that needs it.
 _Avoid_: Event bus, notifier, hook
 
+**WA1500 register**:
+The module that owns all interaction with the external WA1500 register: cached and rate-limited interactive lookups, Shooter import with WAID matching and name-conflict checks, on-demand stale refreshes when entering a Match or assigning Officials, and club-batched background refreshes with failure backoff and per-club cooldowns. Failures preserve local Classifications and club data. See ADR 0014 and ADR 0023.
+_Avoid_: WA1500 lookup, scraper service, shooter sync
+
 **Screen**:
 A spectator display that has opted in to being remote controlled and been approved by an admin. It has a name the admin chose and is shown as online or offline.
 _Avoid_: Display, monitor, kiosk, client

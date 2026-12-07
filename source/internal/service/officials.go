@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/sollie/matchmark/internal/repository"
-	"github.com/sollie/matchmark/internal/wa1500"
 )
 
 const maxWAIDLength = 32
@@ -27,24 +26,15 @@ func (s *Service) resolveOfficial(ctx context.Context, waid, currentWAID, curren
 	if name := s.shooterOfficialName(ctx, waid); name != "" {
 		return waid, name, nil
 	}
-	if s.register == nil {
-		return "", "", wa1500.ErrUpstream
-	}
-	rows, err := s.register.Search(ctx, waid)
+	row, err := s.wa1500.LookupByWAID(ctx, waid)
 	if err != nil {
-		return "", "", errors.Join(wa1500.ErrUpstream, err)
+		return "", "", err
 	}
-	for _, row := range rows {
-		if row.WAID != waid {
-			continue
-		}
-		name := strings.TrimSpace(NormalizeFirstName(row.FirstName) + " " + NormalizeLastName(row.LastName))
-		if name == "" {
-			break
-		}
-		return waid, name, nil
+	name := strings.TrimSpace(NormalizeFirstName(row.FirstName) + " " + NormalizeLastName(row.LastName))
+	if name == "" {
+		return "", "", ErrWAIDNotFound
 	}
-	return "", "", ErrWAIDNotFound
+	return waid, name, nil
 }
 
 func (s *Service) shooterOfficialName(ctx context.Context, waid string) string {
@@ -52,10 +42,11 @@ func (s *Service) shooterOfficialName(ctx context.Context, waid string) string {
 	if err != nil {
 		return ""
 	}
-	if s.syncedBefore(sh, addEntryRefreshAfter) {
-		if s.RefreshShooter(ctx, sh) != nil {
-			return ""
-		}
+	refreshed, err := s.wa1500.RefreshStale(ctx, sh)
+	if err != nil {
+		return ""
+	}
+	if refreshed {
 		if sh, err = s.repo.FindShooterByWAID(ctx, waid); err != nil {
 			return ""
 		}
