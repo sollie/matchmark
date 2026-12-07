@@ -158,6 +158,19 @@ describe("standingsGroups", () => {
     ]);
   });
 
+  it("keeps class groups intact when a withdrawn row lacks a class group", () => {
+    const rows = [
+      row({ lane: 1, total: 120, class_group: { value: 3, name: "Master" } }),
+      row({ lane: 2, total: 100, class_group: { value: 1, name: "Marksman" } }),
+      row({ lane: 3, total: 90, withdrawn: true }),
+    ];
+    const groups = standingsGroups(rows, { groupByCategory: true, categoryOrder: order });
+    expect(groups.map((g) => [g.category, g.classGroup, g.rows.map((r) => r.lane)])).toEqual([
+      ["Open", "Master", [1]],
+      ["Open", "Marksman", [2, 3]],
+    ]);
+  });
+
   it("collapses to the combined view for a single category without class groups", () => {
     const rows = [row({ lane: 1, total: 5 }), row({ lane: 2, total: 9, withdrawn: true })];
     const groups = standingsGroups(rows, { groupByCategory: true, categoryOrder: order });

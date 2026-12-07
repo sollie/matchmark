@@ -3,6 +3,7 @@
   import { api } from "../lib/api/client";
   import { failure } from "../lib/api/util";
   import { loadRulebook, rulebook } from "../lib/rulebook.svelte";
+  import { OfficialsForm } from "../lib/officials.svelte";
   import { dateError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import type { components } from "../lib/api/schema";
   import Button from "../lib/ui/Button.svelte";
@@ -33,8 +34,12 @@
   let date = $state(untrack(() => match.date));
   let course = $state(untrack(() => match.course));
   let classified = $state(untrack(() => match.classified));
-  let refereeWaids = $state(untrack(() => match.referees.map((o) => o.waid)));
-  let rangeOfficerWaids = $state(untrack(() => match.range_officers.map((o) => o.waid)));
+  const officials = new OfficialsForm(
+    untrack(() => ({
+      referees: match.referees.map((o) => o.waid),
+      rangeOfficers: match.range_officers.map((o) => o.waid),
+    })),
+  );
   let error = $state("");
   let submitted = $state(false);
   let busy = $state(false);
@@ -43,6 +48,9 @@
   const dateIssue = $derived(submitted && draft ? dateError(date) : "");
 
   onMount(loadRulebook);
+  onMount(() => {
+    void officials.load();
+  });
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -64,8 +72,7 @@
           date: date.trim(),
           course,
           classified,
-          referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
-          range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
+          ...officials.payload(),
         },
       });
       if (result.data) saved(result.data);
@@ -119,8 +126,16 @@
     /> Classified match
   </label>
   <p class="m-0 text-sm text-muted">Leave a role empty to use the competition's officials.</p>
-  <OfficialsInput role="Referee" bind:waids={refereeWaids} />
-  <OfficialsInput role="Range officer" bind:waids={rangeOfficerWaids} />
+  <OfficialsInput
+    role="Referee"
+    candidates={officials.candidates}
+    bind:waids={officials.refereeWaids}
+  />
+  <OfficialsInput
+    role="Range officer"
+    candidates={officials.candidates}
+    bind:waids={officials.rangeOfficerWaids}
+  />
   {#if !draft}
     <p class="m-0 text-sm text-muted">
       Only the name, Classified match and officials can change once the match has started.
