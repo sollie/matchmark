@@ -6,7 +6,9 @@ import { stubFetch } from "../test/fetch";
 import { navigate } from "../lib/router.svelte";
 import { toast } from "../lib/ui/toast";
 
-vi.mock("../lib/ui/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("../lib/ui/toast", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+}));
 
 type SessionOverrides = {
   score_lane?: number;
@@ -595,13 +597,15 @@ describe("Scorer", () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "Could not reach the server. Check your connection and try again.",
-        expect.anything(),
+        { id: "scorer-error", duration: 8000 },
       ),
     );
     expect(screen.getByLabelText("10 count")).toHaveProperty("value", "30");
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
 
+    vi.mocked(toast.dismiss).mockClear();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Saved");
+    expect(toast.dismiss).toHaveBeenCalledWith("scorer-error");
   });
 });
