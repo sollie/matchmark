@@ -194,7 +194,7 @@ export class ScorerSession {
       if (result.session) {
         this.apply(result.session);
         this.loadError = "";
-      } else if (result.status === 401 || result.status === 410) {
+      } else if (this.#isRevokedStatus(result.status)) {
         this.revoke();
       } else {
         this.loadError = result.error;
@@ -321,74 +321,81 @@ export class ScorerSession {
   async save() {
     const segment = this.segment;
     if (segment === null || !this.token) return;
-    this.#begin();
     this.notice = "";
-    this.message = "";
-    try {
-      const result = await this.#deps.api.save(this.token, segment, this.counts);
-      if (result.ok) {
+    await this.#runWrite((token) => this.#deps.api.save(token, segment, this.counts), {
+      onSuccess: () => {
         this.saved = { ...this.counts };
-        this.#syncAfterWrite();
-      } else if (result.status === 401 || result.status === 410) this.revoke();
-      else if (result.status === 422)
-        this.error = `Ring counts must add up to ${this.current?.expected_shots} shots (entered ${this.sum}).`;
-      else this.error = result.error;
-    } catch {
-      this.#handleNetworkError();
-    } finally {
-      this.busy = false;
-    }
+      },
+      onError: (result) =>
+        result.status === 422
+          ? `Ring counts must add up to ${this.current?.expected_shots} shots (entered ${this.sum}).`
+          : undefined,
+    });
   }
 
   async lock() {
     const segment = this.segment;
     if (segment === null || !this.token) return;
-    this.#begin();
     this.notice = "";
-    this.message = "";
-    try {
-      const result = await this.#deps.api.lock(this.token, segment);
-      if (result.ok) {
+    await this.#runWrite((token) => this.#deps.api.lock(token, segment), {
+      onSuccess: () => {
         this.message = "Segment locked";
-        this.#syncAfterWrite();
-      } else if (result.status === 401 || result.status === 410) this.revoke();
-      else if (result.status === 422)
-        this.error = "Save valid ring counts before locking the segment.";
-      else this.error = result.error;
-    } catch {
-      this.#handleNetworkError();
-    } finally {
-      this.busy = false;
-    }
+      },
+      onError: (result) =>
+        result.status === 422 ? "Save valid ring counts before locking the segment." : undefined,
+    });
   }
 
   async respond(action: "accept" | "dispute") {
     const acceptance = this.acceptance;
     if (!acceptance || !this.token) return;
-    this.#begin();
+    await this.#runWrite(
+      (token) => this.#deps.api.respond(token, acceptance.segment_number, action),
+      {
+        onSuccess: () => {
+          this.reviewing = false;
+          this.message = action === "accept" ? "Result accepted" : "Result disputed";
+        },
+        onFinally: () => {
+          this.confirmingDispute = false;
+        },
+      },
+    );
+  }
+
+  #isRevokedStatus(status: number): boolean {
+    return status === 401 || status === 410;
+  }
+
+  async #runWrite(
+    request: (token: string) => Promise<Outcome>,
+    handlers: {
+      onSuccess: () => void;
+      onError?: (result: Outcome) => string | undefined;
+      onFinally?: () => void;
+    },
+  ) {
+    const token = this.token;
+    if (!token) return;
+    this.busy = true;
+    this.error = "";
+    this.message = "";
     try {
-      const result = await this.#deps.api.respond(this.token, acceptance.segment_number, action);
+      const result = await request(token);
       if (result.ok) {
-        this.reviewing = false;
-        this.message = action === "accept" ? "Result accepted" : "Result disputed";
+        handlers.onSuccess();
         this.#syncAfterWrite();
-      } else if (result.status === 401 || result.status === 410) {
+      } else if (this.#isRevokedStatus(result.status)) {
         this.revoke();
       } else {
-        this.error = result.error;
+        this.error = handlers.onError?.(result) ?? result.error;
       }
     } catch {
       this.#handleNetworkError();
     } finally {
       this.busy = false;
-      this.confirmingDispute = false;
+      handlers.onFinally?.();
     }
-  }
-
-  #begin() {
-    this.busy = true;
-    this.error = "";
-    this.message = "";
   }
 
   #handleNetworkError() {

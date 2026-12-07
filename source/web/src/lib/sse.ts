@@ -67,7 +67,7 @@ export function openStream(opts: StreamOptions): StreamHandle {
   let lastActivityAt = 0;
   let controller: AbortController | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let staleTimer: ReturnType<typeof setTimeout> | undefined;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 
   function setState(next: StreamState) {
     if (state === next) return;
@@ -76,13 +76,13 @@ export function openStream(opts: StreamOptions): StreamHandle {
   }
 
   function armTimeout(ms: number) {
-    clearTimeout(staleTimer);
-    staleTimer = setTimeout(() => controller?.abort(), ms);
+    clearTimeout(deadlineTimer);
+    deadlineTimer = setTimeout(() => controller?.abort(), ms);
   }
 
   function stop(next: StreamState) {
     clearTimeout(retryTimer);
-    clearTimeout(staleTimer);
+    clearTimeout(deadlineTimer);
     controller?.abort();
     controller = null;
     setState(next);
@@ -105,7 +105,7 @@ export function openStream(opts: StreamOptions): StreamHandle {
   function reconnectNow() {
     if (closed || state === "ended" || document.hidden) return;
     clearTimeout(retryTimer);
-    clearTimeout(staleTimer);
+    clearTimeout(deadlineTimer);
     controller?.abort();
     controller = null;
     failures = 0;
@@ -165,7 +165,7 @@ export function openStream(opts: StreamOptions): StreamHandle {
     }
     if (ended || controller !== own) return;
     if (liveSince > 0 && Date.now() - liveSince >= stableAfterMs) failures = 0;
-    clearTimeout(staleTimer);
+    clearTimeout(deadlineTimer);
     lost(retryAfterMs);
   }
 

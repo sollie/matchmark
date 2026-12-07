@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SpectatorFeed, type SpectatorFeedDeps } from "./spectatorFeed.svelte";
 import { ScreenControl } from "./screenControl.svelte";
 import { stubFetch, type Call } from "../test/fetch";
-import type { StreamOptions } from "./sse";
+import { createMockStreams } from "../test/stream";
 
 const match = (id: number, status = "active") => ({
   id,
@@ -18,20 +18,11 @@ function setup(matches = [match(7)]) {
   const calls = stubFetch((call: Call) =>
     call.path === "/api/spectator/matches" ? { body: { matches } } : undefined,
   );
-  const streams: {
-    options: StreamOptions;
-    close: ReturnType<typeof vi.fn>;
-    reconnect: ReturnType<typeof vi.fn>;
-  }[] = [];
+  const { streams, openStream } = createMockStreams();
   const screen = new ScreenControl();
   screen.registration = null;
   const deps: SpectatorFeedDeps = {
-    openStream: (options) => {
-      const close = vi.fn();
-      const reconnect = vi.fn();
-      streams.push({ options, close, reconnect });
-      return { close, reconnect };
-    },
+    openStream,
     screenControl: screen,
   };
   const feed = new SpectatorFeed(deps);

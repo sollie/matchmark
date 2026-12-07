@@ -76,7 +76,7 @@
         role="status"
       >
         <p class="m-0 font-semibold">Connection lost. Reconnecting…</p>
-        <Button variant="secondary" size="sm" onclick={() => scorer.reconnect()}>
+        <Button variant="secondary" size="md" onclick={() => scorer.reconnect()}>
           Reconnect now
         </Button>
       </div>
@@ -85,7 +85,7 @@
       <h1 class="m-0 text-xl">Scorer</h1>
       {#if scorer.revoked}
         <EmptyState
-          title="Pairing ended"
+          title="Pairing revoked"
           description="Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link."
         />
       {:else}

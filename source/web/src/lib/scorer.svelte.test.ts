@@ -8,7 +8,7 @@ import {
   type Session,
 } from "./scorer.svelte";
 import { stubFetch } from "../test/fetch";
-import type { StreamOptions } from "./sse";
+import { createMockStreams } from "../test/stream";
 
 const zero = { x: 0, 10: 0, 9: 0, 8: 0, 7: 0, 0: 0, miss: 0 };
 const ok: Outcome = { ok: true, status: 200, error: "" };
@@ -50,20 +50,11 @@ function setup(token: string | null = "tok") {
     lock: vi.fn(async () => ok),
     respond: vi.fn(async () => ok),
   };
-  const streams: {
-    options: StreamOptions;
-    close: ReturnType<typeof vi.fn>;
-    reconnect: ReturnType<typeof vi.fn>;
-  }[] = [];
+  const { streams, openStream } = createMockStreams();
   const deps: ScorerDeps = {
     api,
     pairing: { load: () => token, forget: vi.fn() },
-    openStream: (options) => {
-      const close = vi.fn();
-      const reconnect = vi.fn();
-      streams.push({ options, close, reconnect });
-      return { close, reconnect };
-    },
+    openStream,
     navigate: vi.fn(),
   };
   return { scorer: new ScorerSession(deps), api, deps, streams };
