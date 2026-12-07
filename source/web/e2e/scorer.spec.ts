@@ -290,8 +290,11 @@ test.describe("pairing and scorer device", () => {
     await expect(pairings.getByText("revoked", { exact: true })).toBeVisible();
 
     await expect(
-      scorer.getByText("Open a pairing link from the admin to score a lane."),
+      scorer.getByText(
+        "Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link.",
+      ),
     ).toBeVisible();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toHaveCount(0);
     expect(await scorer.evaluate((key) => localStorage.getItem(key), deviceTokenKey)).toBeNull();
   });
 
@@ -322,7 +325,11 @@ test.describe("pairing and scorer device", () => {
     const scorer = await openDevice(pairing.token);
     await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
 
-    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    const footer = scorer.getByRole("contentinfo");
+    await expect(
+      scorer.getByRole("main").getByRole("button", { name: "Unpair device" }),
+    ).toHaveCount(0);
+    await footer.getByRole("button", { name: "Unpair device" }).click();
     const unpairDialog = scorer.getByRole("dialog");
     await expect(unpairDialog).toBeVisible();
     await expect(unpairDialog).not.toContainText(/unsaved/i);
@@ -330,15 +337,17 @@ test.describe("pairing and scorer device", () => {
     await expect(unpairDialog).toHaveCount(0);
     await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
 
-    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    await footer.getByRole("button", { name: "Unpair device" }).click();
     await expect(unpairDialog).toBeVisible();
     await unpairDialog.getByRole("button", { name: "Unpair device" }).click();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toBeVisible();
     await expect(
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();
     await expect(scorer.getByRole("heading", { name: /Scoring lane/ })).toHaveCount(0);
 
     await scorer.reload();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toBeVisible();
     await expect(
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();

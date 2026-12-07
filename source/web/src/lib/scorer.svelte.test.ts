@@ -185,15 +185,74 @@ describe("save, lock and respond", () => {
     expect(scorer.reviewing).toBe(true);
     expect(scorer.confirmingDispute).toBe(false);
   });
+  it("revokes and clears the token when save, lock, accept, or dispute returns 401 or 410", async () => {
+    for (const status of [401, 410]) {
+      const saveCase = setup();
+      saveCase.scorer.apply(snapshot());
+      vi.mocked(saveCase.api.save).mockResolvedValueOnce(failed(status));
+      await saveCase.scorer.save();
+      expect(saveCase.deps.pairing.forget).toHaveBeenCalled();
+      expect(saveCase.scorer.token).toBeNull();
+      expect(saveCase.scorer.revoked).toBe(true);
+      expect(saveCase.scorer.error).toBe("");
+
+      const lockCase = setup();
+      lockCase.scorer.apply(snapshot());
+      vi.mocked(lockCase.api.lock).mockResolvedValueOnce(failed(status));
+      await lockCase.scorer.lock();
+      expect(lockCase.deps.pairing.forget).toHaveBeenCalled();
+      expect(lockCase.scorer.token).toBeNull();
+      expect(lockCase.scorer.revoked).toBe(true);
+      expect(lockCase.scorer.error).toBe("");
+
+      for (const action of ["accept", "dispute"] as const) {
+        const respondCase = setup();
+        respondCase.scorer.apply(
+          snapshot({
+            phase: "needs_acceptance",
+            acceptance: { ...zero, segment_number: 1, total: 0, scorer_name: "A" },
+          }),
+        );
+        respondCase.scorer.startReview();
+        vi.mocked(respondCase.api.respond).mockResolvedValueOnce(failed(status));
+        await respondCase.scorer.respond(action);
+        expect(respondCase.deps.pairing.forget).toHaveBeenCalled();
+        expect(respondCase.scorer.token).toBeNull();
+        expect(respondCase.scorer.revoked).toBe(true);
+        expect(respondCase.scorer.error).toBe("");
+      }
+    }
+  });
 });
 
 describe("device token and live updates", () => {
-  it("forgets the device when the token is expired", async () => {
-    const { scorer, api, deps } = setup();
-    vi.mocked(api.load).mockResolvedValueOnce(failed(410));
-    await scorer.load();
-    expect(deps.pairing.forget).toHaveBeenCalled();
-    expect(scorer.token).toBeNull();
+  it("forgets the device and marks it revoked when load returns 401 or 410", async () => {
+    for (const status of [401, 410]) {
+      const { scorer, api, deps } = setup();
+      vi.mocked(api.load).mockResolvedValueOnce(failed(status));
+      await scorer.load();
+      expect(deps.pairing.forget).toHaveBeenCalled();
+      expect(scorer.token).toBeNull();
+      expect(scorer.revoked).toBe(true);
+    }
+  });
+
+  it("forgets the device without marking it revoked on local unpair or finished match", () => {
+    const local = setup();
+    local.scorer.apply(snapshot());
+    local.scorer.unpair();
+    expect(local.deps.pairing.forget).toHaveBeenCalled();
+    expect(local.scorer.token).toBeNull();
+    expect(local.scorer.revoked).toBe(false);
+
+    const finished = setup();
+    finished.scorer.apply(snapshot({ phase: "finished" }));
+    expect(finished.scorer.token).toBeNull();
+    expect(finished.scorer.revoked).toBe(false);
+
+    const fresh = setup(null);
+    expect(fresh.scorer.token).toBeNull();
+    expect(fresh.scorer.revoked).toBe(false);
   });
 
   it("shows the load error for other failures", async () => {
@@ -202,6 +261,7 @@ describe("device token and live updates", () => {
     await scorer.load();
     expect(scorer.loadError).toBe("Request failed (500)");
     expect(scorer.token).toBe("tok");
+    expect(scorer.revoked).toBe(false);
   });
 
   it("does not open a stream without a token", () => {
@@ -222,6 +282,7 @@ describe("device token and live updates", () => {
     await vi.waitFor(() => expect(api.load).toHaveBeenCalledWith("tok"));
     options.onEvent("revoked", "");
     expect(scorer.token).toBeNull();
+    expect(scorer.revoked).toBe(true);
     stop();
     expect(streams[0].close).toHaveBeenCalled();
   });
