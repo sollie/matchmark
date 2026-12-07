@@ -41,13 +41,11 @@ func (s *Service) standings(ctx context.Context, comp repository.Match) (views [
 	if err != nil {
 		return nil, false, mapRepoErr(err)
 	}
-	entries, err := s.repo.ListSpectatorEntries(ctx, comp.ID)
+	entries, err := s.repo.ReportEntries(ctx, comp.ID)
 	if err != nil {
 		return nil, false, err
 	}
-	views = projectStandings(comp.CurrentSegment, vis, entries)
-	applyClassGroups(views, comp.Classified)
-	return views, vis.GroupByCategory, nil
+	return NewMatchProjection(comp, vis, entries).Standings(), vis.GroupByCategory, nil
 }
 
 type SpectatorSnapshot struct {
