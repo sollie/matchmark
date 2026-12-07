@@ -4,6 +4,7 @@ export type Call = {
   search: string;
   body: unknown;
   authorization: string | null;
+  signal: AbortSignal;
 };
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> } | undefined;
 
@@ -25,6 +26,7 @@ export function stubFetch(respond: (call: Call) => Reply | Promise<Reply> = () =
       search: new URL(request.url).search,
       body: text ? JSON.parse(text) : undefined,
       authorization: request.headers.get("Authorization"),
+      signal: request.signal,
     };
     calls.push(call);
     const reply = (await respond(call)) ?? {};

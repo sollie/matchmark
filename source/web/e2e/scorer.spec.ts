@@ -540,4 +540,54 @@ test.describe("pairing and scorer device", () => {
     await expect(scorer.getByText("Paired", { exact: true })).toBeVisible();
     await expect(reconnectButton).toHaveCount(0);
   });
+
+  test("Save, Lock, and Accept recover cleanly after dropped network requests without freezing", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const lane1 = await openDevice((await createPairing(admin, match.id, 1)).token);
+    const lane2 = await openDevice((await createPairing(admin, match.id, 2)).token);
+    await expect(lane1.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+    await expect(lane2.getByRole("heading", { name: /Scoring lane 1/ })).toBeVisible();
+
+    const networkError = "Could not reach the server. Check your connection and try again.";
+
+    await lane1.getByLabel("10 count", { exact: true }).fill("24");
+    await lane1.route("**/api/scorer/segments/1", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByLabel("10 count", { exact: true })).toHaveValue("24");
+    await expect(lane1.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1");
+    await lane1.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane1.locator("#save-status")).toHaveText("Saved ✓");
+
+    await lane1.route("**/api/scorer/segments/1/lock", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Lock segment", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByRole("button", { name: "Lock segment", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1/lock");
+    await lane1.getByRole("button", { name: "Lock segment", exact: true }).click();
+    await expect(lane1.getByText("🔒 Match 1 is locked.")).toBeVisible();
+
+    await lane2.getByLabel("10 count", { exact: true }).fill("24");
+    await lane2.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane2.locator("#save-status")).toHaveText("Saved ✓");
+    await lane2.getByRole("button", { name: "Lock segment", exact: true }).click();
+
+    await expect(lane1.getByText(/Your result for Match 1 awaits your acceptance/)).toBeVisible();
+    await lane1.getByRole("button", { name: "Review result" }).click();
+
+    await lane1.route("**/api/scorer/segments/1/accept", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1/accept");
+    await lane1.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(lane1.getByText("Result accepted", { exact: true })).toBeVisible();
+  });
 });

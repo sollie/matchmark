@@ -36,6 +36,9 @@ export type ScorerDeps = {
   navigate(path: string): void;
 };
 
+const requestTimeoutMs = 10000;
+const networkErrorMessage = "Could not reach the server. Check your connection and try again.";
+
 const emptyCounts = (): Record<string, number> => Object.fromEntries(rings.map((r) => [r.key, 0]));
 
 const savedCounts = (s: SessionSegment | undefined): Record<string, number> =>
@@ -51,7 +54,10 @@ function outcome(result: { error?: unknown; response: Response }): Outcome {
 
 export const httpScorerApi: ScorerApi = {
   async load(token) {
-    const result = await api.GET("/api/scorer/session", { headers: deviceHeaders(token) });
+    const result = await api.GET("/api/scorer/session", {
+      headers: deviceHeaders(token),
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
     return { ...outcome(result), session: result.data };
   },
   async save(token, segment, counts) {
@@ -59,6 +65,7 @@ export const httpScorerApi: ScorerApi = {
       await api.PUT("/api/scorer/segments/{segment}", {
         params: { path: { segment } },
         headers: deviceHeaders(token),
+        signal: AbortSignal.timeout(requestTimeoutMs),
         body: {
           x: counts.x,
           10: counts["10"],
@@ -76,6 +83,7 @@ export const httpScorerApi: ScorerApi = {
       await api.POST("/api/scorer/segments/{segment}/lock", {
         params: { path: { segment } },
         headers: deviceHeaders(token),
+        signal: AbortSignal.timeout(requestTimeoutMs),
       }),
     );
   },
@@ -85,7 +93,11 @@ export const httpScorerApi: ScorerApi = {
         action === "accept"
           ? "/api/scorer/segments/{segment}/accept"
           : "/api/scorer/segments/{segment}/dispute",
-        { params: { path: { segment } }, headers: deviceHeaders(token) },
+        {
+          params: { path: { segment } },
+          headers: deviceHeaders(token),
+          signal: AbortSignal.timeout(requestTimeoutMs),
+        },
       ),
     );
   },
@@ -177,14 +189,18 @@ export class ScorerSession {
 
   async load() {
     if (!this.token) return;
-    const result = await this.#deps.api.load(this.token);
-    if (result.session) {
-      this.apply(result.session);
-      this.loadError = "";
-    } else if (result.status === 401 || result.status === 410) {
-      this.revoke();
-    } else {
-      this.loadError = result.error;
+    try {
+      const result = await this.#deps.api.load(this.token);
+      if (result.session) {
+        this.apply(result.session);
+        this.loadError = "";
+      } else if (result.status === 401 || result.status === 410) {
+        this.revoke();
+      } else {
+        this.loadError = result.error;
+      }
+    } catch {
+      this.loadError = networkErrorMessage;
     }
   }
 
@@ -308,13 +324,20 @@ export class ScorerSession {
     this.#begin();
     this.notice = "";
     this.message = "";
-    const result = await this.#deps.api.save(this.token, segment, this.counts);
-    this.busy = false;
-    if (result.ok) this.saved = { ...this.counts };
-    else if (result.status === 401 || result.status === 410) this.revoke();
-    else if (result.status === 422)
-      this.error = `Ring counts must add up to ${this.current?.expected_shots} shots (entered ${this.sum}).`;
-    else this.error = result.error;
+    try {
+      const result = await this.#deps.api.save(this.token, segment, this.counts);
+      if (result.ok) {
+        this.saved = { ...this.counts };
+        this.#syncAfterWrite();
+      } else if (result.status === 401 || result.status === 410) this.revoke();
+      else if (result.status === 422)
+        this.error = `Ring counts must add up to ${this.current?.expected_shots} shots (entered ${this.sum}).`;
+      else this.error = result.error;
+    } catch {
+      this.#handleNetworkError();
+    } finally {
+      this.busy = false;
+    }
   }
 
   async lock() {
@@ -323,29 +346,42 @@ export class ScorerSession {
     this.#begin();
     this.notice = "";
     this.message = "";
-    const result = await this.#deps.api.lock(this.token, segment);
-    this.busy = false;
-    if (result.ok) this.message = "Segment locked";
-    else if (result.status === 401 || result.status === 410) this.revoke();
-    else if (result.status === 422)
-      this.error = "Save valid ring counts before locking the segment.";
-    else this.error = result.error;
+    try {
+      const result = await this.#deps.api.lock(this.token, segment);
+      if (result.ok) {
+        this.message = "Segment locked";
+        this.#syncAfterWrite();
+      } else if (result.status === 401 || result.status === 410) this.revoke();
+      else if (result.status === 422)
+        this.error = "Save valid ring counts before locking the segment.";
+      else this.error = result.error;
+    } catch {
+      this.#handleNetworkError();
+    } finally {
+      this.busy = false;
+    }
   }
 
   async respond(action: "accept" | "dispute") {
     const acceptance = this.acceptance;
     if (!acceptance || !this.token) return;
     this.#begin();
-    const result = await this.#deps.api.respond(this.token, acceptance.segment_number, action);
-    this.busy = false;
-    this.confirmingDispute = false;
-    if (result.ok) {
-      this.reviewing = false;
-      this.message = action === "accept" ? "Result accepted" : "Result disputed";
-    } else if (result.status === 401 || result.status === 410) {
-      this.revoke();
-    } else {
-      this.error = result.error;
+    try {
+      const result = await this.#deps.api.respond(this.token, acceptance.segment_number, action);
+      if (result.ok) {
+        this.reviewing = false;
+        this.message = action === "accept" ? "Result accepted" : "Result disputed";
+        this.#syncAfterWrite();
+      } else if (result.status === 401 || result.status === 410) {
+        this.revoke();
+      } else {
+        this.error = result.error;
+      }
+    } catch {
+      this.#handleNetworkError();
+    } finally {
+      this.busy = false;
+      this.confirmingDispute = false;
     }
   }
 
@@ -353,5 +389,17 @@ export class ScorerSession {
     this.busy = true;
     this.error = "";
     this.message = "";
+  }
+
+  #handleNetworkError() {
+    this.error = networkErrorMessage;
+    if (this.connection === "stale") this.#stream?.reconnect();
+  }
+
+  #syncAfterWrite() {
+    if (this.connection !== "live") {
+      void this.load();
+      this.#stream?.reconnect();
+    }
   }
 }
