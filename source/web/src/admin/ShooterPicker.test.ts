@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
+import { tick } from "svelte";
 import ShooterPicker from "./ShooterPicker.svelte";
 import { stubFetch } from "../test/fetch";
 
@@ -22,6 +23,16 @@ const roe = {
   waid: "",
   archived: false,
 };
+
+type ShootersReply = { body: { shooters: (typeof doe)[] } };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 function setup(props: Record<string, unknown> = {}) {
   const calls = stubFetch(() => ({ body: { shooters: [doe, roe] } }));
@@ -133,12 +144,9 @@ describe("ShooterPicker", () => {
   });
 
   it("discards a slow initial focus search when the user types before it resolves", async () => {
-    let resolveInitial!: (value: { body: { shooters: (typeof doe)[] } }) => void;
-    const initialPromise = new Promise<{ body: { shooters: (typeof doe)[] } }>((resolve) => {
-      resolveInitial = resolve;
-    });
+    const initial = deferred<ShootersReply>();
     const calls = stubFetch((call) => {
-      if (!call.search.includes("q=")) return initialPromise;
+      if (!call.search.includes("q=")) return initial.promise;
       return { body: { shooters: [roe] } };
     });
     const onselect = vi.fn();
@@ -154,8 +162,9 @@ describe("ShooterPicker", () => {
     expect(listbox.getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByText("No match")).toBeNull();
 
-    resolveInitial({ body: { shooters: [doe, roe] } });
-    await Promise.resolve();
+    initial.resolve({ body: { shooters: [doe, roe] } });
+    await new Promise((r) => setTimeout(r, 0));
+    await tick();
 
     expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
     expect(listbox.getAttribute("aria-busy")).toBe("true");
@@ -169,13 +178,10 @@ describe("ShooterPicker", () => {
   });
 
   it("clears previously resolved options immediately when the user edits the query", async () => {
-    let resolveFiltered!: (value: { body: { shooters: (typeof doe)[] } }) => void;
-    const filteredPromise = new Promise<{ body: { shooters: (typeof doe)[] } }>((resolve) => {
-      resolveFiltered = resolve;
-    });
+    const filtered = deferred<ShootersReply>();
     stubFetch((call) => {
       if (!call.search.includes("q=")) return { body: { shooters: [doe, roe] } };
-      return filteredPromise;
+      return filtered.promise;
     });
     render(ShooterPicker, { onselect: vi.fn() });
     const user = userEvent.setup();
@@ -192,7 +198,7 @@ describe("ShooterPicker", () => {
     expect(screen.queryByText("No match")).toBeNull();
     expect(listbox.getAttribute("aria-busy")).toBe("true");
 
-    resolveFiltered({ body: { shooters: [roe] } });
+    filtered.resolve({ body: { shooters: [roe] } });
     await screen.findByRole("option", { name: /Rick Roe/ });
     expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
     expect(listbox.getAttribute("aria-busy")).toBe("false");
