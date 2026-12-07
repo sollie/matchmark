@@ -100,6 +100,7 @@ export const browserScorerDeps: ScorerDeps = {
 
 export class ScorerSession {
   token = $state<string | null>(null);
+  revoked = $state(false);
   session = $state<Session | null>(null);
   loadError = $state("");
   counts = $state<Record<string, number>>(emptyCounts());
@@ -180,7 +181,7 @@ export class ScorerSession {
       this.apply(result.session);
       this.loadError = "";
     } else if (result.status === 401 || result.status === 410) {
-      this.forget();
+      this.revoke();
     } else {
       this.loadError = result.error;
     }
@@ -189,9 +190,15 @@ export class ScorerSession {
   forget() {
     this.#deps.pairing.forget();
     this.token = null;
+    this.revoked = false;
     this.session = null;
     this.counts = emptyCounts();
     this.saved = emptyCounts();
+  }
+
+  revoke() {
+    this.forget();
+    this.revoked = true;
   }
 
   unpair() {
@@ -214,7 +221,7 @@ export class ScorerSession {
           this.loadError = "";
           this.apply(JSON.parse(data));
         } else if (event === "revoked") {
-          this.forget();
+          this.revoke();
         }
       },
       onState: (next) => {
@@ -297,6 +304,7 @@ export class ScorerSession {
     const result = await this.#deps.api.save(this.token, segment, this.counts);
     this.busy = false;
     if (result.ok) this.saved = { ...this.counts };
+    else if (result.status === 401 || result.status === 410) this.revoke();
     else if (result.status === 422)
       this.error = `Ring counts must add up to ${this.current?.expected_shots} shots (entered ${this.sum}).`;
     else this.error = result.error;
@@ -311,6 +319,7 @@ export class ScorerSession {
     const result = await this.#deps.api.lock(this.token, segment);
     this.busy = false;
     if (result.ok) this.message = "Segment locked";
+    else if (result.status === 401 || result.status === 410) this.revoke();
     else if (result.status === 422)
       this.error = "Save valid ring counts before locking the segment.";
     else this.error = result.error;
@@ -326,6 +335,8 @@ export class ScorerSession {
     if (result.ok) {
       this.reviewing = false;
       this.message = action === "accept" ? "Result accepted" : "Result disputed";
+    } else if (result.status === 401 || result.status === 410) {
+      this.revoke();
     } else {
       this.error = result.error;
     }

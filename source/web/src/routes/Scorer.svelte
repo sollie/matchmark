@@ -53,7 +53,7 @@
         <Badge tone="neutral">Lane {scorer.session.lane}</Badge>
       {/if}
       {#if !scorer.token}
-        <Badge tone="warning">Unpaired</Badge>
+        <Badge tone="warning">{scorer.revoked ? "Revoked" : "Unpaired"}</Badge>
       {:else if scorer.connection === "stale"}
         <Badge tone="warning"><WifiOff class="size-4" aria-hidden="true" />Reconnecting…</Badge>
       {:else if scorer.session}
@@ -72,10 +72,17 @@
     <div class="sr-only" aria-live="polite">{scorer.announcement}</div>
     {#if !scorer.token}
       <h1 class="m-0 text-xl">Scorer</h1>
-      <EmptyState
-        title="Not paired"
-        description="Open a pairing link from the admin to score a lane."
-      />
+      {#if scorer.revoked}
+        <EmptyState
+          title="Pairing ended"
+          description="Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link."
+        />
+      {:else}
+        <EmptyState
+          title="Not paired"
+          description="Open a pairing link from the admin to score a lane."
+        />
+      {/if}
     {:else if !scorer.session}
       <h1 class="m-0 text-xl">Scorer</h1>
       {#if scorer.loadError}
@@ -401,13 +408,23 @@
       {#if scorer.connection === "stale"}
         <p class="m-0 text-muted">Connection lost. Reconnecting…</p>
       {/if}
-      <div class="pt-2">
-        <Button variant="ghost" size="sm" onclick={() => (confirmingUnpair = true)}>
-          Unpair device
-        </Button>
-      </div>
     {/if}
   </main>
+
+  {#if scorer.session}
+    <footer
+      class="mx-auto mt-8 w-full max-w-xl border-t border-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-muted"
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        class="text-muted"
+        onclick={() => (confirmingUnpair = true)}
+      >
+        Unpair device
+      </Button>
+    </footer>
+  {/if}
 </div>
 
 {#if confirmingUnpair}
