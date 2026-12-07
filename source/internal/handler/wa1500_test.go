@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/sollie/matchmark/internal/apitest"
-	"github.com/sollie/matchmark/internal/handler"
 	"github.com/sollie/matchmark/internal/service"
 	"github.com/sollie/matchmark/internal/wa1500"
 )
@@ -25,7 +24,7 @@ func (f *fakeSearcher) Search(context.Context, string) ([]wa1500.Shooter, error)
 
 func TestWA1500Search(t *testing.T) {
 	fake := &fakeSearcher{results: []wa1500.Shooter{{WAID: "3289", FirstName: "Mike", LastName: "ANDERSON", Country: "Canada", Club: "CCSC"}}}
-	env := apitest.NewAdmin(t, handler.WithWA1500(service.NewWA1500Lookup(fake)))
+	env := apitest.NewAdminWithService(t, []service.Option{service.WithShooterRegister(fake)})
 
 	status, out := env.Do("GET", "/api/wa1500/search?q=anderson", nil)
 	results, _ := out["results"].([]any)
@@ -55,7 +54,7 @@ func TestWA1500Search(t *testing.T) {
 
 func TestWA1500SearchUpstreamFailure(t *testing.T) {
 	fake := &fakeSearcher{err: wa1500.ErrUpstream}
-	env := apitest.NewAdmin(t, handler.WithWA1500(service.NewWA1500Lookup(fake)))
+	env := apitest.NewAdminWithService(t, []service.Option{service.WithShooterRegister(fake)})
 	if status, _ := env.Do("GET", "/api/wa1500/search?q=x", nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)
 	}
@@ -66,7 +65,7 @@ func TestWA1500SearchUpstreamFailure(t *testing.T) {
 }
 
 func TestWA1500SearchRateLimited(t *testing.T) {
-	env := apitest.NewAdmin(t, handler.WithWA1500(service.NewWA1500Lookup(&fakeSearcher{})))
+	env := apitest.NewAdminWithService(t, []service.Option{service.WithShooterRegister(&fakeSearcher{})})
 	var last int
 	for i := 0; i < 11; i++ {
 		last, _ = env.Do("GET", "/api/wa1500/search?q="+string(rune('a'+i)), nil)
@@ -77,7 +76,7 @@ func TestWA1500SearchRateLimited(t *testing.T) {
 }
 
 func TestWA1500SearchRequiresAdmin(t *testing.T) {
-	env := apitest.NewWithBaseURL(t, "http://localhost", handler.WithWA1500(service.NewWA1500Lookup(&fakeSearcher{})))
+	env := apitest.NewWithBaseURL(t, "http://localhost")
 	if status, _ := env.Do("GET", "/api/wa1500/search?q=x", nil); status != http.StatusUnauthorized {
 		t.Fatalf("status %d", status)
 	}

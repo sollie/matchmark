@@ -6,6 +6,7 @@
   import { navigate } from "../lib/router.svelte";
   import { statusTone } from "../lib/domain";
   import { courseLabel, is1500, loadRulebook, rulebook } from "../lib/rulebook.svelte";
+  import { OfficialsForm } from "../lib/officials.svelte";
   import { localDate } from "../lib/datetime";
   import { dateError, dateRangeError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import Badge from "../lib/ui/Badge.svelte";
@@ -52,8 +53,7 @@
   let name = $state("");
   let date = $state(localDate(new Date()));
   let course = $state("150");
-  let refereeWaids = $state<string[]>([]);
-  let rangeOfficerWaids = $state<string[]>([]);
+  const officials = new OfficialsForm();
   const command = new Command(load);
   let submitted = $state(false);
   let creating = $state(false);
@@ -129,6 +129,9 @@
 
   onMount(load);
   onMount(loadRulebook);
+  onMount(() => {
+    void officials.load();
+  });
 
   async function create(e: SubmitEvent) {
     e.preventDefault();
@@ -153,8 +156,7 @@
       name: name.trim(),
       date: date.trim(),
       course,
-      referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
-      range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
+      ...officials.payload(),
     };
     if (creatingNew) {
       body.competition = {
@@ -254,8 +256,16 @@
       {/if}
     </div>
     <p class="m-0 text-sm text-muted">Leave a role empty to use the competition's officials.</p>
-    <OfficialsInput role="Referee" bind:waids={refereeWaids} />
-    <OfficialsInput role="Range officer" bind:waids={rangeOfficerWaids} />
+    <OfficialsInput
+      role="Referee"
+      candidates={officials.candidates}
+      bind:waids={officials.refereeWaids}
+    />
+    <OfficialsInput
+      role="Range officer"
+      candidates={officials.candidates}
+      bind:waids={officials.rangeOfficerWaids}
+    />
     <div><Button type="submit" busy={creating}>Create match</Button></div>
   </form>
 
