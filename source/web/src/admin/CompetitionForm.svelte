@@ -4,6 +4,7 @@
   import { failure } from "../lib/api/util";
   import { localDate } from "../lib/datetime";
   import { club, refreshClub } from "../lib/club.svelte";
+  import { OfficialsForm } from "../lib/officials.svelte";
   import { admin } from "../lib/session.svelte";
   import { dateError, dateRangeError, focusFirstInvalid, requiredError } from "../lib/formErrors";
   import Button from "../lib/ui/Button.svelte";
@@ -34,11 +35,11 @@
   let name = $state(untrack(() => competition?.name ?? ""));
   let startDate = $state(untrack(() => competition?.start_date ?? today));
   let endDate = $state(untrack(() => competition?.end_date ?? today));
-  let refereeWaids = $state(
-    untrack(() => competition?.referees.map((o) => o.waid) ?? (admin.waid ? [admin.waid] : [])),
-  );
-  let rangeOfficerWaids = $state(
-    untrack(() => competition?.range_officers.map((o) => o.waid) ?? []),
+  const officials = new OfficialsForm(
+    untrack(() => ({
+      referees: competition?.referees.map((o) => o.waid) ?? (admin.waid ? [admin.waid] : []),
+      rangeOfficers: competition?.range_officers.map((o) => o.waid) ?? [],
+    })),
   );
   let error = $state("");
   let submitted = $state(false);
@@ -47,6 +48,10 @@
   let rangeChoice = $state(
     untrack(() => (competition?.range_id == null ? noRange : String(competition.range_id))),
   );
+
+  onMount(() => {
+    void officials.load();
+  });
 
   onMount(async () => {
     const { data } = await api.GET("/api/ranges");
@@ -87,8 +92,7 @@
       start_date: startDate.trim(),
       end_date: endDate.trim(),
       range_id: rangeChoice === noRange ? null : Number(rangeChoice),
-      referee_waids: refereeWaids.map((w) => w.trim()).filter(Boolean),
-      range_officer_waids: rangeOfficerWaids.map((w) => w.trim()).filter(Boolean),
+      ...officials.payload(),
     };
     busy = true;
     try {
@@ -152,8 +156,16 @@
       />
     </Field>
   </div>
-  <OfficialsInput role="Referee" bind:waids={refereeWaids} />
-  <OfficialsInput role="Range officer" bind:waids={rangeOfficerWaids} />
+  <OfficialsInput
+    role="Referee"
+    candidates={officials.candidates}
+    bind:waids={officials.refereeWaids}
+  />
+  <OfficialsInput
+    role="Range officer"
+    candidates={officials.candidates}
+    bind:waids={officials.rangeOfficerWaids}
+  />
   <div class="flex flex-wrap gap-2">
     <Button type="submit" {busy}>Save</Button>
     <Button variant="secondary" onclick={cancel}>Cancel</Button>
