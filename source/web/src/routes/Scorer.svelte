@@ -17,11 +17,15 @@
   });
 
   $effect(() => {
-    if (scorer.message) toast.success(scorer.message);
+    if (scorer.message) toast.success(scorer.message, { id: "scorer-message" });
   });
 
   $effect(() => {
-    if (scorer.error) toast.error(scorer.error, { duration: 8000 });
+    if (scorer.error) {
+      toast.error(scorer.error, { id: "scorer-error", duration: 8000 });
+    } else {
+      toast.dismiss("scorer-error");
+    }
   });
 
   $effect(() => {
