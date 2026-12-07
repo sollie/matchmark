@@ -4,10 +4,8 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/sollie/matchmark/internal/repository"
-	"github.com/sollie/matchmark/internal/wa1500"
 )
 
 var (
@@ -43,18 +41,16 @@ type Service struct {
 	screenConns    map[int64]int
 	snapMu         sync.Mutex
 	snaps          map[int64]*snapSlot
-	register       wa1500.Searcher
-	now            func() time.Time
-	syncPace       time.Duration
-	sync           shooterSync
+	wa1500         *WA1500Register
 }
 
 func New(repo *repository.Repository, opts ...Option) *Service {
-	s := &Service{repo: repo, bus: NewBroadcaster(defaultCoalesceWindow), snaps: map[int64]*snapSlot{}, screenThrottle: NewLoginThrottle(), screenConns: map[int64]int{}, now: time.Now, syncPace: backgroundSyncPace}
+	s := &Service{repo: repo, bus: NewBroadcaster(defaultCoalesceWindow), snaps: map[int64]*snapSlot{}, screenThrottle: NewLoginThrottle(), screenConns: map[int64]int{}, wa1500: NewWA1500Register(repo, nil, nil)}
 	for _, opt := range opts {
 		opt(s)
 	}
 	s.changes = NewChangeRecorder(s.audit, NewScoreLog(repo, s.scoreLogger), s.bus)
+	s.wa1500.changes = s.changes
 	return s
 }
 
