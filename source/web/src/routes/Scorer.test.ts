@@ -350,23 +350,49 @@ describe("Scorer", () => {
     expect(localStorage.getItem("mm_device_token")).toBeNull();
   });
 
-  it("forgets the token and does not reconnect after a revoked event", async () => {
+  it("shows the standard Not paired state on a fresh unpaired browser", () => {
+    localStorage.clear();
+    fakeStream();
+    render(Scorer);
+    expect(screen.getByRole("heading", { name: "Not paired" })).toBeTruthy();
+    expect(screen.getByText("Open a pairing link from the admin to score a lane.")).toBeTruthy();
+  });
+
+  it("forgets the token and shows the revoked explanation without reconnecting after a revoked event", async () => {
     const server = fakeStream();
     await open(server);
     server.streams[0].send("revoked", {});
-    await screen.findByText("Open a pairing link from the admin to score a lane.");
+    await screen.findByText(
+      "Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link.",
+    );
+    expect(screen.queryByRole("heading", { name: "Not paired" })).toBeNull();
     expect(localStorage.getItem("mm_device_token")).toBeNull();
     await new Promise((r) => setTimeout(r, 50));
     expect(server.streams.length).toBe(1);
   });
 
-  it("forgets the token when the stream is rejected as unauthorized", async () => {
+  it("forgets the token and shows the revoked explanation when the stream is rejected as unauthorized", async () => {
     const server = fakeStream();
     server.respondStatus = 401;
     calls = stubFetch((c) => (c.path === "/api/scorer/session" ? { status: 401 } : undefined));
     render(Scorer);
-    await screen.findByText("Open a pairing link from the admin to score a lane.");
+    await screen.findByText(
+      "Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link.",
+    );
     expect(localStorage.getItem("mm_device_token")).toBeNull();
+  });
+
+  it("transitions to the revoked explanation without an error toast when a score action returns 401", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    calls = stubFetch((c) => (c.method === "PUT" ? { status: 401 } : undefined));
+    await open(server);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(
+      "Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link.",
+    );
+    expect(localStorage.getItem("mm_device_token")).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("opens its lane's scorecard and drops the token when the device is opened after the match finished", async () => {
@@ -436,6 +462,17 @@ describe("Scorer", () => {
     server.streams[0].send("snapshot", session([true], { phase: "waiting" }));
     const lock = await screen.findByText("🔒");
     expect(lock.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("places Unpair device in a separated bottom footer during active scoring", async () => {
+    const server = fakeStream();
+    await open(server);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("button", { name: "Unpair device" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("main")).queryByRole("button", { name: "Unpair device" }),
+    ).toBeNull();
   });
 
   it("requires confirmation before unpairing a device", async () => {
@@ -519,5 +556,52 @@ describe("Scorer", () => {
     await user.click(within(dialog).getByRole("button", { name: "Unpair device" }));
     await screen.findByText("Open a pairing link from the admin to score a lane.");
     expect(dispatchUnload()).toBe(false);
+  });
+
+  it("shows a Reconnect now button when stale and reconnects immediately when clicked", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    await open(server);
+
+    expect(screen.queryByRole("button", { name: "Reconnect now" })).toBeNull();
+    server.respondStatus = 502;
+    server.streams[0].end();
+    const reconnectButton = await screen.findByRole("button", { name: "Reconnect now" });
+    server.respondStatus = undefined;
+    await user.click(reconnectButton);
+
+    await waitFor(() => expect(server.streams.length).toBe(2));
+    server.streams[1].send("snapshot", session([false]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reconnect now" })).toBeNull());
+  });
+
+  it("recovers from a network failure on save, keeps unsaved counts, and allows retry", async () => {
+    const server = fakeStream();
+    const user = userEvent.setup();
+    let failNext = true;
+    calls = stubFetch((c) => {
+      if (c.method === "PUT" && failNext) {
+        failNext = false;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return undefined;
+    });
+    await open(server);
+
+    await user.clear(screen.getByLabelText("10 count"));
+    await user.type(screen.getByLabelText("10 count"), "30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not reach the server. Check your connection and try again.",
+        expect.anything(),
+      ),
+    );
+    expect(screen.getByLabelText("10 count")).toHaveProperty("value", "30");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
   });
 });

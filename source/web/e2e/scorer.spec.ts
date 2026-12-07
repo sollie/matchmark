@@ -290,8 +290,11 @@ test.describe("pairing and scorer device", () => {
     await expect(pairings.getByText("revoked", { exact: true })).toBeVisible();
 
     await expect(
-      scorer.getByText("Open a pairing link from the admin to score a lane."),
+      scorer.getByText(
+        "Pairing ended — this device was unpaired or replaced by the admin. Ask the admin for a new pairing link.",
+      ),
     ).toBeVisible();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toHaveCount(0);
     expect(await scorer.evaluate((key) => localStorage.getItem(key), deviceTokenKey)).toBeNull();
   });
 
@@ -322,7 +325,11 @@ test.describe("pairing and scorer device", () => {
     const scorer = await openDevice(pairing.token);
     await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
 
-    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    const footer = scorer.getByRole("contentinfo");
+    await expect(
+      scorer.getByRole("main").getByRole("button", { name: "Unpair device" }),
+    ).toHaveCount(0);
+    await footer.getByRole("button", { name: "Unpair device" }).click();
     const unpairDialog = scorer.getByRole("dialog");
     await expect(unpairDialog).toBeVisible();
     await expect(unpairDialog).not.toContainText(/unsaved/i);
@@ -330,15 +337,17 @@ test.describe("pairing and scorer device", () => {
     await expect(unpairDialog).toHaveCount(0);
     await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
 
-    await scorer.getByRole("button", { name: "Unpair device" }).click();
+    await footer.getByRole("button", { name: "Unpair device" }).click();
     await expect(unpairDialog).toBeVisible();
     await unpairDialog.getByRole("button", { name: "Unpair device" }).click();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toBeVisible();
     await expect(
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();
     await expect(scorer.getByRole("heading", { name: /Scoring lane/ })).toHaveCount(0);
 
     await scorer.reload();
+    await expect(scorer.getByRole("heading", { name: "Not paired" })).toBeVisible();
     await expect(
       scorer.getByText("Open a pairing link from the admin to score a lane."),
     ).toBeVisible();
@@ -504,5 +513,81 @@ test.describe("pairing and scorer device", () => {
     }));
     expect(summaryHeight).toBeGreaterThan(0);
     expect(scrollPaddingBottom).toBeGreaterThanOrEqual(summaryHeight);
+  });
+
+  test("the scorer shows Reconnect now when the stream is stale and recovers on click", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const pairing = await createPairing(admin, match.id, 1);
+    const scorer = await openDevice(pairing.token);
+    await expect(scorer.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+    await expect(scorer.getByText("Paired", { exact: true })).toBeVisible();
+
+    await scorer.route("**/api/scorer/stream", (route) =>
+      route.fulfill({ status: 503, headers: { "Retry-After": "60" } }),
+    );
+    await scorer.evaluate(() => window.dispatchEvent(new Event("online")));
+
+    await expect(scorer.getByText("Reconnecting…", { exact: true })).toBeVisible();
+    const reconnectButton = scorer.getByRole("button", { name: "Reconnect now" });
+    await expect(reconnectButton).toBeVisible();
+
+    await scorer.unroute("**/api/scorer/stream");
+    await reconnectButton.click();
+
+    await expect(scorer.getByText("Paired", { exact: true })).toBeVisible();
+    await expect(reconnectButton).toHaveCount(0);
+  });
+
+  test("Save, Lock, and Accept recover cleanly after dropped network requests without freezing", async ({
+    admin,
+    openDevice,
+  }) => {
+    const { match } = await seedActive(admin, [1, 2]);
+    const lane1 = await openDevice((await createPairing(admin, match.id, 1)).token);
+    const lane2 = await openDevice((await createPairing(admin, match.id, 2)).token);
+    await expect(lane1.getByRole("heading", { name: /Scoring lane 2/ })).toBeVisible();
+    await expect(lane2.getByRole("heading", { name: /Scoring lane 1/ })).toBeVisible();
+
+    const networkError = "Could not reach the server. Check your connection and try again.";
+
+    await lane1.getByLabel("10 count", { exact: true }).fill("24");
+    await lane1.route("**/api/scorer/segments/1", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByLabel("10 count", { exact: true })).toHaveValue("24");
+    await expect(lane1.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1");
+    await lane1.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane1.locator("#save-status")).toHaveText("Saved ✓");
+
+    await lane1.route("**/api/scorer/segments/1/lock", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Lock segment", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByRole("button", { name: "Lock segment", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1/lock");
+    await lane1.getByRole("button", { name: "Lock segment", exact: true }).click();
+    await expect(lane1.getByText("🔒 Match 1 is locked.")).toBeVisible();
+
+    await lane2.getByLabel("10 count", { exact: true }).fill("24");
+    await lane2.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(lane2.locator("#save-status")).toHaveText("Saved ✓");
+    await lane2.getByRole("button", { name: "Lock segment", exact: true }).click();
+
+    await expect(lane1.getByText(/Your result for Match 1 awaits your acceptance/)).toBeVisible();
+    await lane1.getByRole("button", { name: "Review result" }).click();
+
+    await lane1.route("**/api/scorer/segments/1/accept", (route) => route.abort("failed"));
+    await lane1.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(lane1.getByText(networkError).first()).toBeVisible();
+    await expect(lane1.getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
+
+    await lane1.unroute("**/api/scorer/segments/1/accept");
+    await lane1.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(lane1.getByText("Result accepted", { exact: true })).toBeVisible();
   });
 });

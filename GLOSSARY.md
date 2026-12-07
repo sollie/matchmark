@@ -104,6 +104,10 @@ _Avoid_: Marker, judge
 The next manned lane after the scorer's own lane, wrapping around, whose shooter the scorer scores. When an entry is withdrawn between segments, the scorers who scored it are rerouted to the next manned, non-withdrawn lane from the following segment on; accepted segments keep their original scorer.
 _Avoid_: Target lane, neighbour lane
 
+**Pairing**:
+The link between a scorer's device and a lane in a Match. A device is *paired* when it holds an active link to a lane, *unpaired* when it has no link (either fresh or after the scorer intentionally forgets the pairing on the device), and *revoked* when the admin has ended or replaced the pairing so the device can no longer score until given a new pairing link. A *disconnected* device is still paired and merely waiting for live updates to resume after a temporary loss of connectivity.
+_Avoid_: Session, login, logged out (for unpaired or revoked)
+
 **Discipline**:
 A family of Matches shot to the same rulebook course: 1500, 60 or 48. A discipline can have more than one course.
 _Avoid_: Match type

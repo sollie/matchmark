@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	defaultHeartbeat    = 25 * time.Second
+	defaultHeartbeat    = 15 * time.Second
 	defaultStreamLife   = 30 * time.Minute
 	defaultMaxSpectator = 500
 	defaultMaxAdmin     = 50

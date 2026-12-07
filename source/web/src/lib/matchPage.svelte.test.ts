@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MatchPage, type MatchPageDeps } from "./matchPage.svelte";
 import { stubFetch, type Call } from "../test/fetch";
-import type { StreamOptions } from "./sse";
+import { createMockStreams } from "../test/stream";
 
 const match = (status = "draft") => ({
   id: 5,
@@ -24,13 +24,9 @@ function setup(
     if (call.path === "/api/shooters") return { body: { shooters: [shooter] } };
     return undefined;
   });
-  const streams: { options: StreamOptions; close: ReturnType<typeof vi.fn> }[] = [];
+  const { streams, openStream } = createMockStreams();
   const deps: MatchPageDeps = {
-    openStream: (options) => {
-      const close = vi.fn();
-      streams.push({ options, close });
-      return { close };
-    },
+    openStream,
     navigate: vi.fn(),
   };
   return { page: new MatchPage(5, deps), calls, streams, deps };
