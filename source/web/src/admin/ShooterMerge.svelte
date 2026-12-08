@@ -62,6 +62,7 @@
 
 <Dialog
   title={`Merge ${name(source)}`}
+  autofocus={'input[name="shooter"]'}
   class="w-[min(40rem,calc(100vw-1.5rem))]"
   onclose={oncancel}
 >
@@ -122,9 +123,9 @@
     {/if}
 
     <div class="flex flex-wrap gap-2">
-      <Button variant="danger" disabled={busy || !preview?.can_merge || !confirmed} onclick={merge}
-        >Merge shooters</Button
-      >
+      <Button variant="danger" disabled={busy || !preview?.can_merge || !confirmed} onclick={merge}>
+        Merge shooters
+      </Button>
       <Button variant="secondary" onclick={oncancel}>Cancel</Button>
     </div>
   </div>

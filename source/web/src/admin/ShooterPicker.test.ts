@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
+import { tick } from "svelte";
 import ShooterPicker from "./ShooterPicker.svelte";
 import { stubFetch } from "../test/fetch";
 
@@ -22,6 +23,16 @@ const roe = {
   waid: "",
   archived: false,
 };
+
+type ShootersReply = { body: { shooters: (typeof doe)[] } };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 function setup(props: Record<string, unknown> = {}) {
   const calls = stubFetch(() => ({ body: { shooters: [doe, roe] } }));
@@ -48,7 +59,7 @@ describe("ShooterPicker", () => {
     const { user, onselect } = setup();
     await user.type(screen.getByRole("combobox", { name: "Shooter" }), "o");
     await screen.findByRole("option", { name: /Jane Doe/ });
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await user.keyboard("{ArrowDown}{Enter}");
     expect(onselect).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }));
     expect((screen.getByRole("combobox", { name: "Shooter" }) as HTMLInputElement).value).toBe(
       "Rick Roe",
@@ -60,7 +71,6 @@ describe("ShooterPicker", () => {
     const input = screen.getByRole("combobox", { name: "Shooter" });
     await user.type(input, "o");
     const option = await screen.findByRole("option", { name: /Jane Doe/ });
-    await user.keyboard("{ArrowDown}");
     expect(option.getAttribute("aria-selected")).toBe("true");
     onselect.mockClear();
 
@@ -131,5 +141,88 @@ describe("ShooterPicker", () => {
     await waitFor(() =>
       expect(calls.some((c) => c.search.includes("include_archived=true"))).toBe(true),
     );
+  });
+
+  it("discards a slow initial focus search when the user types before it resolves", async () => {
+    const initial = deferred<ShootersReply>();
+    const calls = stubFetch((call) => {
+      if (!call.search.includes("q=")) return initial.promise;
+      return { body: { shooters: [roe] } };
+    });
+    const onselect = vi.fn();
+    render(ShooterPicker, { onselect });
+    const user = userEvent.setup();
+    const input = screen.getByRole("combobox", { name: "Shooter" });
+
+    await user.click(input);
+    await waitFor(() => expect(calls.some((c) => !c.search.includes("q="))).toBe(true));
+
+    await user.type(input, "roe");
+    const listbox = screen.getByRole("listbox", { name: "Shooter" });
+    expect(listbox.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("No match")).toBeNull();
+
+    initial.resolve({ body: { shooters: [doe, roe] } });
+    await new Promise((r) => setTimeout(r, 0));
+    await tick();
+
+    expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+    expect(listbox.getAttribute("aria-busy")).toBe("true");
+
+    const option = await screen.findByRole("option", { name: /Rick Roe/ });
+    expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+    expect(listbox.getAttribute("aria-busy")).toBe("false");
+
+    await user.click(option);
+    expect(onselect).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }));
+  });
+
+  it("clears previously resolved options immediately when the user edits the query", async () => {
+    const filtered = deferred<ShootersReply>();
+    stubFetch((call) => {
+      if (!call.search.includes("q=")) return { body: { shooters: [doe, roe] } };
+      return filtered.promise;
+    });
+    render(ShooterPicker, { onselect: vi.fn() });
+    const user = userEvent.setup();
+    const input = screen.getByRole("combobox", { name: "Shooter" });
+
+    await user.click(input);
+    await screen.findByRole("option", { name: /Jane Doe/ });
+    const listbox = screen.getByRole("listbox", { name: "Shooter" });
+    expect(listbox.getAttribute("aria-busy")).toBe("false");
+
+    await user.type(input, "roe");
+    expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Rick Roe/ })).toBeNull();
+    expect(screen.queryByText("No match")).toBeNull();
+    expect(listbox.getAttribute("aria-busy")).toBe("true");
+
+    filtered.resolve({ body: { shooters: [roe] } });
+    await screen.findByRole("option", { name: /Rick Roe/ });
+    expect(screen.queryByRole("option", { name: /Jane Doe/ })).toBeNull();
+    expect(listbox.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("keeps the listbox open when focus moves inside the picker container and closes it when focus leaves", async () => {
+    const { user } = setup();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      const input = screen.getByRole("combobox", { name: "Shooter" });
+      await user.click(input);
+      const option = await screen.findByRole("option", { name: /Jane Doe/ });
+      const listbox = screen.getByRole("listbox", { name: "Shooter" });
+
+      await fireEvent.blur(input, { relatedTarget: option });
+      expect(input.getAttribute("aria-expanded")).toBe("true");
+      expect(listbox.hidden).toBe(false);
+
+      await fireEvent.blur(input, { relatedTarget: outside });
+      expect(input.getAttribute("aria-expanded")).toBe("false");
+      expect(listbox.hidden).toBe(true);
+    } finally {
+      outside.remove();
+    }
   });
 });

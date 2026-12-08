@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import { api } from "../lib/api/client";
   import type { components } from "../lib/api/schema";
@@ -42,6 +42,7 @@
   let active = $state(-1);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sequence = 0;
+  let container: HTMLDivElement | undefined;
 
   const trimmed = $derived(text.trim());
   const nonExcluded = $derived(results.filter((s) => !exclude.includes(s.id)));
@@ -76,7 +77,16 @@
     active = visible.length > 0 ? 0 : -1;
   }
 
+  onDestroy(() => {
+    clearTimeout(timer);
+    sequence++;
+  });
+
   function oninput() {
+    sequence++;
+    results = [];
+    searched = false;
+    loading = true;
     onselect(null);
     open = true;
     active = -1;
@@ -92,6 +102,7 @@
   function choose(s: Shooter) {
     clearTimeout(timer);
     sequence++;
+    loading = false;
     text = `${s.first_name} ${s.last_name}`;
     open = false;
     onselect(s);
@@ -144,11 +155,11 @@
 
   function onblur(e: FocusEvent) {
     const next = e.relatedTarget as Node | null;
-    if (!next || !(e.currentTarget as HTMLElement).parentElement?.contains(next)) open = false;
+    if (!next || !container?.contains(next)) open = false;
   }
 </script>
 
-<div class="relative">
+<div class="relative" bind:this={container}>
   <Field {label} {error}>
     <Input
       type="text"
@@ -173,6 +184,7 @@
     id={listId}
     role="listbox"
     aria-label={label}
+    aria-busy={loading}
     hidden={!open}
     {@attach listHandlers}
     class="absolute inset-x-0 z-10 m-0 max-h-64 list-none overflow-y-auto overscroll-contain rounded-md border border-border bg-surface p-0 text-fg shadow-overlay"
