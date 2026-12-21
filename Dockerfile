@@ -5,7 +5,7 @@ RUN npm ci
 COPY source/web ./
 RUN npm run build
 
-FROM golang:1.27.4-alpine3.24 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY source/go.mod source/go.sum ./
@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 go build -tags musl -trimpath \
     -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
     -o /out/matchmark ./cmd/server
 
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates libgcc \
     && addgroup -g 65532 -S matchmark \
